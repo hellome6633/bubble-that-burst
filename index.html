@@ -1,0 +1,950 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Bubble That Burst</title>
+<meta name="claude:search" content="An interactive data story about the Great Recession of 2007 to 2009 in the United States. Readers scrub a month slider and hover animated charts to compare stocks, unemployment, home prices, consumer prices and GDP before, during and after the crash, and see which industries lost the most jobs. A scrolling article with bold headlines, colored line and bar charts, and sections on causes, limitations and sources.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@200;300;400;500&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a broadsheet front page from the week of the crash. One reading column,
+   charts break wider, every series keeps one color everywhere on the page. */
+:root{
+  --paper:#ffffff; --panel:#ffffff; --ink:#0f1d26; --muted:#52626c; --line:#cdd5d7;
+  --loss:#c92a2a; --stocks:#2457c5; --homes:#0b8577; --jobs:#b36800; --costs:#7a4fb5;
+  --band:rgba(201,42,42,.09);
+  --body:"IBM Plex Sans","Segoe UI",Helvetica,Arial,sans-serif;
+  --display:var(--body);
+  --mono:var(--body);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --paper:#0b141a; --panel:#131f28; --ink:#e9eef0; --muted:#9babb4; --line:#2a3944;
+    --loss:#ff6f61; --stocks:#7aa2ff; --homes:#41c9b6; --jobs:#f2aa3c; --costs:#b99af2;
+    --band:rgba(255,111,97,.12); color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --paper:#0b141a; --panel:#131f28; --ink:#e9eef0; --muted:#9babb4; --line:#2a3944;
+  --loss:#ff6f61; --stocks:#7aa2ff; --homes:#41c9b6; --jobs:#f2aa3c; --costs:#b99af2;
+  --band:rgba(255,111,97,.12); color-scheme:dark;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--body);font-size:17px;line-height:1.6;-webkit-font-smoothing:antialiased}
+a{color:var(--stocks)}
+:focus-visible{outline:3px solid var(--stocks);outline-offset:2px;border-radius:4px}
+.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+.col{max-width:680px}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0}
+h2{font-size:clamp(1.7rem,4.2vw,2.6rem);font-weight:800;font-stretch:80%;line-height:1.05;letter-spacing:-.01em}
+h3{font-size:1.05rem;font-weight:700}
+p{margin:0}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.stack{display:flex;flex-direction:column;gap:16px}
+section{padding:64px 0;border-top:1px solid var(--line)}
+.kicker{font-family:var(--mono);font-size:.78rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+
+/* progress + nav */
+#progress{position:fixed;top:0;left:0;height:4px;width:100%;background:var(--loss);transform-origin:0 50%;transform:scaleX(0);z-index:20}
+nav{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--paper) 88%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;gap:6px;overflow-x:auto;padding-top:8px;padding-bottom:8px;scrollbar-width:none}
+nav a{flex:none;font-family:var(--mono);font-size:.78rem;color:var(--muted);text-decoration:none;padding:6px 10px;border-radius:999px;border:1px solid transparent}
+nav a:hover{color:var(--ink);border-color:var(--line)}
+nav a.on{color:var(--paper);background:var(--ink)}
+
+/* hero */
+header.hero{position:relative;overflow:hidden;border-bottom:3px double var(--ink)}
+#heroCanvas{position:absolute;inset:0;width:100%;height:100%;opacity:.9}
+.hero .wrap{position:relative;padding-top:40px;padding-bottom:44px}
+.masthead{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--ink);padding-bottom:8px;margin-bottom:28px}
+h1{font-size:clamp(2.7rem,10vw,6.6rem);font-weight:900;font-stretch:66%;line-height:.92;letter-spacing:-.015em;text-transform:uppercase;max-width:11ch}
+h1 em{font-style:normal;color:var(--loss);display:inline-block}
+.dek{font-size:1.15rem;max-width:50ch;margin-top:20px}
+.herostats{max-width:760px;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0;margin-top:32px;border-top:1px solid var(--ink)}
+.herostat{padding:14px 16px 4px 16px;border-right:1px solid var(--line)}
+.herostat:first-child{padding-left:0}
+.herostat:last-child{border-right:0}
+.herostat b{display:block;font-family:var(--display);font-stretch:75%;font-weight:800;font-size:clamp(2.4rem,6vw,3.6rem);line-height:1}
+.herostat span{font-size:.9rem;color:var(--muted);display:block;margin-top:6px;max-width:26ch}
+.scrollcue{margin-top:26px;font-family:var(--mono);font-size:.8rem;color:var(--muted)}
+.scrollcue i{display:inline-block;font-style:normal}
+
+/* cards + charts */
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:20px}
+.figure{margin-top:28px}
+.figure > header{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
+.figure > header p{color:var(--muted);font-size:.92rem}
+.chart{position:relative;min-height:240px}
+.chart svg{display:block;width:100%;height:auto;overflow:visible;touch-action:pan-y}
+.axis text{font-family:var(--mono);font-size:11px;fill:var(--muted)}
+.axis line,.axis path{stroke:var(--line)}
+.grid line{stroke:var(--line);stroke-dasharray:2 4}
+.anno{font-family:var(--mono);font-size:11px;fill:var(--muted)}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--paper);font-size:.8rem;line-height:1.35;padding:8px 10px;border-radius:6px;min-width:150px;opacity:0;transition:opacity .15s;z-index:3}
+.tip b{font-family:var(--mono);font-weight:600}
+.tip .row{display:flex;justify-content:space-between;gap:14px}
+.tip .sw{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+.note{font-size:.85rem;color:var(--muted);margin-top:12px}
+.legend,.seg{display:flex;flex-wrap:wrap;gap:8px}
+.chip,.seg button,.btn{font:inherit;font-size:.85rem;cursor:pointer;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:999px;padding:6px 12px;display:inline-flex;align-items:center;gap:8px;transition:background .2s,transform .15s}
+.chip:hover,.seg button:hover,.btn:hover{transform:translateY(-1px);border-color:var(--ink)}
+.chip i{width:14px;height:4px;border-radius:2px;background:var(--c)}
+.chip[aria-pressed="false"]{opacity:.45;text-decoration:line-through}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.btn.play{background:var(--loss);border-color:var(--loss);color:#fff;font-weight:600}
+.controls{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:14px 0}
+
+/* time machine */
+.tm-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px}
+#tmMonth{font-family:var(--display);font-weight:800;font-stretch:75%;font-size:clamp(2rem,6vw,3.2rem);line-height:1}
+#tmEvent{font-size:.9rem;color:var(--muted);max-width:44ch;min-height:2.9em}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:16px 0}
+.tile{border:1px solid var(--line);border-left:5px solid var(--c);border-radius:8px;padding:12px 14px;background:var(--panel)}
+.tile small{display:block;color:var(--muted);font-size:.8rem}
+.tile .v{font-family:var(--mono);font-size:1.3rem;font-weight:600}
+.tile .d{font-family:var(--mono);font-size:.95rem;font-weight:600}
+.up{color:var(--homes)} .down{color:var(--loss)}
+input[type=range]{flex:1;min-width:180px;accent-color:var(--loss);height:28px}
+
+/* industry bars */
+.bars{position:relative}
+.bar{position:absolute;left:0;right:0;height:38px;transition:top .7s cubic-bezier(.2,.8,.2,1)}
+.bar .lab{display:flex;justify-content:space-between;font-size:.85rem;gap:8px}
+.bar .lab b{font-family:var(--mono);font-weight:600}
+.bar .track{position:relative;height:12px;background:color-mix(in srgb,var(--line) 55%,transparent);border-radius:3px;margin-top:3px}
+.bar .fill{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--jobs);transition:width .7s cubic-bezier(.2,.8,.2,1)}
+.bar.hot .fill{background:var(--loss)}
+.bar .ghost{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink)}
+#indYear{font-family:var(--display);font-weight:800;font-stretch:75%;font-size:2.2rem;line-height:1}
+
+/* dominoes */
+.dominoes{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-top:20px}
+.domino{border-top:5px solid var(--c);background:var(--panel);border-radius:0 0 8px 8px;padding:12px 14px;border-left:1px solid var(--line);border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+.domino .when{font-family:var(--mono);font-size:.8rem;color:var(--muted)}
+.domino b{font-family:var(--display);font-stretch:80%;font-size:1.15rem;display:block}
+.domino p{font-size:.88rem;color:var(--muted)}
+
+/* recovery */
+.rec{display:flex;flex-direction:column;gap:14px}
+.rec .r .lab{display:flex;justify-content:space-between;gap:10px;font-size:.92rem;flex-wrap:wrap}
+.rec .r .lab b{font-family:var(--mono)}
+.rec .track{height:16px;background:color-mix(in srgb,var(--line) 55%,transparent);border-radius:3px;margin-top:4px;overflow:hidden}
+.rec .fill{height:100%;width:0;background:var(--c);border-radius:3px;transition:width 1.4s cubic-bezier(.2,.8,.2,1)}
+.rec small{color:var(--muted);font-size:.8rem}
+
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin-top:24px}
+.view h3{font-size:1.2rem;font-stretch:85%}
+.view .src{font-family:var(--mono);font-size:.78rem;color:var(--muted)}
+.limits{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:24px}
+.limits .card{border-left:5px solid var(--muted)}
+.limits p{font-size:.92rem}
+table{border-collapse:collapse;width:100%;font-size:.88rem}
+.tablewrap{overflow-x:auto}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:var(--mono);font-size:.75rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+td.num{white-space:nowrap}
+.takeaway{font-family:var(--display);font-stretch:82%;font-weight:700;font-size:clamp(1.4rem,3.4vw,2.1rem);line-height:1.18;text-wrap:balance}
+.takeaway mark{background:linear-gradient(transparent 62%,color-mix(in srgb,var(--loss) 35%,transparent) 62%);color:inherit}
+footer{padding:40px 0 70px;border-top:3px double var(--ink);font-size:.85rem;color:var(--muted)}
+
+
+/* start screen: dark, minimal, falling charts at four depths */
+#start{display:none}
+body.gated{overflow:hidden}
+body.gated #start{display:grid}
+#site{transition:opacity 1.8s ease}
+body.gated #site{opacity:0}
+#start{position:fixed;inset:0;z-index:100;place-items:center;background:#05090d;color:#fff;overflow:hidden;transition:opacity 1.2s ease}
+#start.leaving{display:grid;opacity:0;pointer-events:none}
+#start.leaving.done{display:none}
+#start canvas{position:absolute;inset:-4%;width:108%;height:108%}
+#start .l0{filter:blur(6px);opacity:.7}
+#start .l1{filter:blur(2px);opacity:.9}
+#start .l3{filter:blur(18px);opacity:.6}
+#start::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 50%,rgba(5,9,13,.6) 0%,rgba(5,9,13,.15) 45%,rgba(5,9,13,.8) 100%)}
+.start-inner{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;gap:22px;text-align:center;padding:24px}
+.start-kicker{font-size:.76rem;letter-spacing:.28em;text-transform:uppercase;color:rgba(255,255,255,.62)}
+.start-title{font-family:"Archivo","Arial Narrow",Arial,sans-serif;font-weight:900;font-stretch:66%;text-transform:uppercase;font-size:clamp(2.6rem,9vw,6.4rem);line-height:.92;letter-spacing:-.01em;margin:0;text-wrap:balance;text-shadow:0 4px 40px rgba(0,0,0,.6)}
+.start-title em{font-style:normal;color:#ff5a4d}
+#startBtn{font:inherit;font-size:.9rem;font-weight:600;letter-spacing:.3em;text-transform:uppercase;color:#fff;background:transparent;border:1px solid rgba(255,255,255,.7);border-radius:999px;padding:14px 38px 14px 44px;cursor:pointer;margin-top:10px;transition:background .25s,color .25s,transform .25s,letter-spacing .25s}
+#startBtn:hover{background:#fff;color:#05090d;transform:scale(1.04);letter-spacing:.36em}
+#startBtn:focus-visible{outline:2px solid rgba(255,255,255,.5);outline-offset:6px}
+.start-hint{font-size:.74rem;color:rgba(255,255,255,.45);letter-spacing:.08em}
+@media (prefers-reduced-motion: no-preference){
+  .start-inner > *{animation:startIn 1.1s cubic-bezier(.2,.8,.2,1) both}
+  .start-inner > :nth-child(2){animation-delay:.15s}.start-inner > :nth-child(3){animation-delay:.3s}.start-inner > :nth-child(4){animation-delay:.45s}.start-inner > :nth-child(5){animation-delay:.6s}
+  @keyframes startIn{from{opacity:0;transform:translateY(14px)}}
+  #start.leaving .start-inner{transition:transform 1.2s ease,opacity .6s ease;transform:scale(1.08);opacity:0}
+  #startBtn{box-shadow:0 0 0 0 rgba(255,255,255,.35);animation:startIn 1.1s cubic-bezier(.2,.8,.2,1) .45s both,pulse 2.4s ease-out 1.6s infinite}
+  @keyframes pulse{to{box-shadow:0 0 0 18px rgba(255,255,255,0)}}
+}
+@media (prefers-reduced-motion: reduce){ #site,#start{transition:none} }
+
+/* parallax photo bands */
+.plx{position:relative;margin:0;height:clamp(340px,78vh,680px);overflow:hidden;background:#0b141a;display:flex;align-items:flex-end}
+.plx img{position:absolute;left:0;top:-60%;width:100%;height:220%;object-fit:cover;will-change:transform}
+.plx::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(8,14,18,.15) 0%,rgba(8,14,18,.35) 45%,rgba(8,14,18,.88) 100%)}
+.plx figcaption{position:relative;z-index:1;width:100%;padding-top:24px;padding-bottom:32px;display:flex;flex-direction:column;gap:8px;color:#fff}
+.plx .kicker{color:rgba(255,255,255,.8)}
+.plx strong{font-family:var(--display);font-weight:800;font-stretch:78%;font-size:clamp(1.8rem,5.4vw,3.6rem);line-height:1.02;max-width:18ch;text-wrap:balance;text-shadow:0 2px 18px rgba(0,0,0,.5)}
+.plx + section{border-top:0}
+/* motion: content is visible at rest; reveal only nudges position */
+@media (prefers-reduced-motion: no-preference){
+  .rv,.rv.stack > *,.rv.dominoes > *,.rv.two > *,.rv.limits > *{opacity:0;transform:translateY(38px);transition:opacity 1s ease,transform 1s cubic-bezier(.2,.8,.2,1)}
+  .rv.stack,.rv.dominoes,.rv.two,.rv.limits{opacity:1;transform:none}
+  .rv.in,.rv.in > *{opacity:1;transform:none}
+  .rv.in > :nth-child(2){transition-delay:.12s}.rv.in > :nth-child(3){transition-delay:.24s}.rv.in > :nth-child(4){transition-delay:.36s}
+  .rv.in > :nth-child(5){transition-delay:.48s}.rv.in > :nth-child(n+6){transition-delay:.6s}
+  .card.rv.in > *{transition-delay:0s}
+  body:not(.gated) h1 em{animation:drop 1.1s cubic-bezier(.5,0,.9,.6) .3s both}
+  @keyframes drop{0%{transform:translateY(-.5em) rotate(0)}60%{transform:translateY(.06em) rotate(-3deg)}80%{transform:translateY(0) rotate(-1.5deg)}100%{transform:translateY(.03em) rotate(-2deg)}}
+  .scrollcue i{animation:bob 1.4s ease-in-out infinite}
+  @keyframes bob{50%{transform:translateY(5px)}}
+  .draw{stroke-dasharray:var(--len);stroke-dashoffset:var(--len);animation:draw 1.8s ease-out forwards}
+  @keyframes draw{to{stroke-dashoffset:0}}
+}
+@media (prefers-reduced-motion: reduce){
+  html{scroll-behavior:auto}
+  .bar,.bar .fill,.rec .fill{transition:none}
+}
+
+/* thin, wide, all-caps titles in the style of a minimalist geometric sans */
+:root{--title:"Montserrat","Century Gothic","Avenir Next",Futura,"Segoe UI",sans-serif}
+h1,h2,h3,.start-title,.plx strong,.takeaway,#tmMonth,#indYear,.herostat b,.domino b,.view h3{font-family:var(--title);font-stretch:normal}
+h1,.start-title{font-weight:200;letter-spacing:.05em;line-height:1.02;text-transform:uppercase}
+h1{font-size:clamp(2.3rem,7.6vw,5.4rem);max-width:12ch}
+.start-title{font-size:clamp(2.2rem,7.4vw,5.6rem)}
+h1 em,.start-title em{font-weight:300}
+h2{font-weight:300;text-transform:uppercase;letter-spacing:.07em;line-height:1.22;font-size:clamp(1.35rem,3.1vw,2.05rem)}
+h3,.view h3,.domino b{font-weight:400;text-transform:uppercase;letter-spacing:.1em;font-size:.86rem;line-height:1.45}
+.view h3{font-size:1rem}
+.kicker,.start-kicker,.start-hint,#startBtn{font-family:var(--title);font-weight:400;letter-spacing:.34em;text-transform:uppercase}
+.kicker{font-size:.7rem}
+.plx strong{font-weight:300;text-transform:uppercase;letter-spacing:.06em;line-height:1.14;font-size:clamp(1.5rem,4.2vw,2.9rem);max-width:20ch}
+.takeaway{font-weight:300;letter-spacing:.02em;line-height:1.32}
+#tmMonth,#indYear,.herostat b{font-weight:200;letter-spacing:.03em}
+.herostat b{font-weight:300}
+nav a{font-family:var(--title);letter-spacing:.1em;text-transform:uppercase;font-size:.68rem}
+
+.restart-nav{flex:none;margin-left:auto;font-family:var(--title,inherit);font-size:.68rem;letter-spacing:.1em;text-transform:uppercase;color:var(--loss);background:transparent;border:1px solid var(--loss);border-radius:999px;padding:6px 12px;cursor:pointer}
+.restart-nav:hover{background:var(--loss);color:#fff}
+.restart-big{align-self:flex-start;margin-top:20px;font-family:var(--title,inherit);font-size:.85rem;font-weight:500;letter-spacing:.28em;text-transform:uppercase;color:var(--paper);background:var(--ink);border:1px solid var(--ink);border-radius:999px;padding:16px 34px;cursor:pointer;transition:transform .2s,background .2s,color .2s}
+.restart-big:hover{transform:scale(1.04);background:transparent;color:var(--ink)}
+nav .wrap{gap:2px}
+nav a{padding:6px 7px;letter-spacing:.05em}
+.restart-nav{letter-spacing:.05em;padding:6px 10px}
+
+/* closing section: the start screen again, in green and rising */
+#finale{position:relative;min-height:100vh;display:grid;place-items:center;background:#05090d;color:#fff;overflow:hidden;padding:0;border:0}
+#finale canvas{position:absolute;inset:-4%;width:108%;height:108%}
+#finale .l0{filter:blur(6px);opacity:.7}
+#finale .l1{filter:blur(2px);opacity:.9}
+#finale .l3{filter:blur(18px);opacity:.6}
+#finale::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 50%,rgba(5,9,13,.6) 0%,rgba(5,9,13,.15) 45%,rgba(5,9,13,.8) 100%)}
+#finale .start-title em{color:#3ddc84}
+#finaleBtn{font-family:var(--title,inherit);font-size:.9rem;font-weight:500;letter-spacing:.3em;text-transform:uppercase;color:#fff;background:transparent;border:1px solid rgba(255,255,255,.7);border-radius:999px;padding:16px 40px;cursor:pointer;margin-top:10px;transition:background .25s,color .25s,transform .25s,letter-spacing .25s}
+#finaleBtn:hover{background:#3ddc84;border-color:#3ddc84;color:#05090d;transform:scale(1.04);letter-spacing:.36em}
+#finaleBtn:focus-visible{outline:2px solid rgba(255,255,255,.5);outline-offset:6px}
+#finale:not(.seen) .start-inner > *{animation:none;opacity:0}
+@media (prefers-reduced-motion: no-preference){
+  #finale.seen #finaleBtn{box-shadow:0 0 0 0 rgba(61,220,132,.4);animation:startIn 1.1s cubic-bezier(.2,.8,.2,1) .45s both,pulseG 2.4s ease-out 1.6s infinite}
+  @keyframes pulseG{to{box-shadow:0 0 0 18px rgba(61,220,132,0)}}
+}
+</style>
+</head>
+<body>
+<div id="start" role="dialog" aria-modal="true" aria-label="Start screen">
+  <canvas class="l0" aria-hidden="true"></canvas><canvas class="l1" aria-hidden="true"></canvas><canvas class="l2" aria-hidden="true"></canvas><canvas class="l3" aria-hidden="true"></canvas>
+  <div class="start-inner">
+    <span class="start-kicker">A data story · U.S. economy · 2006 – 2015</span>
+    <p class="start-title">The bubble that <em>burst</em></p>
+    <span class="start-kicker byline">By Asim Shaik</span>
+    <button id="startBtn" type="button">Start</button>
+    <span class="start-hint">Press Enter or click</span>
+  </div>
+</div>
+<script>
+(function(){
+  var go; window.siteStarted = new Promise(function(r){ go = r; });
+  var el = document.getElementById('start'), btn = document.getElementById('startBtn');
+  document.body.classList.add('gated');
+  var calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // depth layers: far and blurry -> sharp mid-ground -> huge out-of-focus foreground
+  var L = [
+    {n:8, w:[.16,.28], h:[.14,.24], lw:1.4, a:.7,  dur:[9,14],  drift:6},
+    {n:5, w:[.3,.46],  h:[.24,.38], lw:2.2, a:.85, dur:[7,11],  drift:12},
+    {n:2, w:[.6,.9],   h:[.42,.6],  lw:3.4, a:1,   dur:[6,9],   drift:22},
+    {n:2, w:[1.1,1.5], h:[.8,1.1],  lw:16,  a:.9,  dur:[10,14], drift:40}
+  ];
+  var cvs = [].slice.call(el.querySelectorAll('canvas')), W = 0, H = 0, dpr = 1, raf = 0, live = true;
+  function rnd(a,b){ return a + Math.random()*(b-a); }
+  function make(l, stagger){
+    var n = 70, v = 0, pts = [], crash = Math.floor(rnd(.35,.75)*n), i;
+    for(i=0;i<n;i++){ v += rnd(-1,.75) + (i>crash && i<crash+10 ? -rnd(1.2,3.2) : 0) + (i<crash ? -.02 : -.55); pts.push(v); }
+    var lo = Math.min.apply(null,pts), hi = Math.max.apply(null,pts);
+    var w = rnd(l.w[0],l.w[1]), h = rnd(l.h[0],l.h[1]);
+    return {pts:pts.map(function(p){ return (p-lo)/(hi-lo||1); }), w:w, h:h, x:rnd(-.15, 1.05-w*.7), y:rnd(-.05, 1-h*.7),
+            dur:rnd(l.dur[0],l.dur[1])*1000, t0:performance.now() - (stagger ? Math.random()*l.dur[1]*1000 : 0), red:true, vx:rnd(-1,1)};
+  }
+  L.forEach(function(l){ l.g = []; for(var i=0;i<l.n;i++) l.g.push(make(l,true)); });
+  function size(){ dpr = Math.min(2, devicePixelRatio||1); W = innerWidth*1.08; H = innerHeight*1.08;
+    cvs.forEach(function(c){ c.width = W*dpr; c.height = H*dpr; }); }
+  function frame(now){
+    L.forEach(function(l, li){
+      var c = cvs[li].getContext('2d'); c.setTransform(dpr,0,0,dpr,0,0); c.clearRect(0,0,W,H); c.lineJoin = c.lineCap = 'round';
+      l.g.forEach(function(g, gi){
+        var p = calm ? .8 : (now - g.t0)/g.dur;
+        if(p > 1.25){ l.g[gi] = make(l,false); return; }
+        var draw = Math.min(1, p/.8), fade = p < .08 ? p/.08 : p > 1 ? Math.max(0, 1-(p-1)/.25) : 1;
+        var ox = (g.x + (calm ? 0 : g.vx*p*l.drift/1000*8))*W, oy = (g.y + (calm ? 0 : p*l.drift/1000*6))*H, gw = g.w*W, gh = g.h*H;
+        var last = draw*(g.pts.length-1), k = Math.floor(last), f = last-k, col = g.red ? '255,84,70' : '122,150,190', i, x, y;
+        c.beginPath();
+        for(i=0;i<=k;i++){ x = ox + gw*i/(g.pts.length-1); y = oy + gh*(1-g.pts[i]); i ? c.lineTo(x,y) : c.moveTo(x,y); }
+        if(k < g.pts.length-1){ x = ox + gw*(k+f)/(g.pts.length-1); y = oy + gh*(1-(g.pts[k] + (g.pts[k+1]-g.pts[k])*f)); c.lineTo(x,y); }
+        c.globalAlpha = l.a*fade; c.strokeStyle = 'rgba('+col+',1)'; c.lineWidth = l.lw; c.stroke();
+        if(li > 0){ c.lineTo(x, oy+gh*1.15); c.lineTo(ox, oy+gh*1.15); c.closePath();
+          var gr = c.createLinearGradient(0,oy,0,oy+gh*1.15); gr.addColorStop(0,'rgba('+col+',.22)'); gr.addColorStop(1,'rgba('+col+',0)'); c.fillStyle = gr; c.globalAlpha = l.a*fade*.8; c.fill(); }
+        if(li === 2 || li === 1){ c.globalAlpha = fade; c.beginPath(); c.arc(x,y,l.lw*1.9,0,7); c.fillStyle = '#fff'; c.fill(); }
+      });
+    });
+    if(live && !calm) raf = requestAnimationFrame(frame);
+  }
+  size(); frame(performance.now());
+  addEventListener('resize', function(){ if(live){ size(); if(calm) frame(performance.now()); } });
+  function start(){
+    if(!live) return; live = false;
+    el.classList.add('leaving'); document.body.classList.remove('gated'); scrollTo({top:0,behavior:'instant'}); go();
+    document.dispatchEvent(new Event('site:start'));
+    setTimeout(function(){ if(!live){ cancelAnimationFrame(raf); el.classList.add('done'); } }, calm ? 0 : 1300);
+  }
+  window.restartSite = function(){
+    if(live) return;
+    scrollTo({top:0,behavior:'instant'});
+    document.dispatchEvent(new Event('site:restart'));
+    L.forEach(function(l){ for(var i=0;i<l.g.length;i++) l.g[i] = make(l,true); });
+    el.classList.remove('leaving','done'); document.body.classList.add('gated'); live = true;
+    cancelAnimationFrame(raf); size(); frame(performance.now());
+    try{ btn.focus({preventScroll:true}); }catch(e){}
+  };
+  btn.addEventListener('click', start);
+  addEventListener('keydown', function(e){ if(live && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); start(); } });
+  try{ btn.focus({preventScroll:true}); }catch(e){}
+})();
+</script>
+<div id="site">
+<div id="progress" aria-hidden="true"></div>
+
+<header class="hero" id="top">
+  <canvas id="heroCanvas" aria-hidden="true"></canvas>
+  <div class="wrap">
+    <div class="masthead kicker"><span>A data story · U.S. economy</span><span>2006 – 2015</span></div>
+    <h1>The bubble that <em>burst</em></h1>
+    <p class="kicker byline" style="margin-top:14px;font-size:.82rem">By Asim Shaik</p>
+    <p class="dek">In about two years, the Great Recession cut the U.S. stock market in half and more than doubled the number of people out of work. So, let's actually analyze the data and show how big the drop was, what fell first, and who paid for it.</p>
+    <div class="herostats">
+      <div class="herostat"><b class="num" style="color:var(--stocks)" data-count="sp">–51%</b><span>S&amp;P 500, Oct 2007 to Mar 2009</span></div>
+      <div class="herostat"><b class="num" style="color:var(--jobs)" data-count="un">+8.6M</b><span>more people unemployed, Oct 2006 to Oct 2009</span></div>
+      <div class="herostat"><b class="num" style="color:var(--homes)" data-count="hp">–27%</b><span>national home prices, Jul 2006 to Feb 2012</span></div>
+    </div>
+  </div>
+</header>
+
+<nav aria-label="Sections"><div class="wrap">
+  <a href="#question">Question</a><a href="#machine">Time machine</a><a href="#why">What fell first</a><a href="#who">Who paid</a><a href="#costs">Output and prices</a><a href="#recovery">Recovery</a><a href="#views">Two readings</a><a href="#limits">Limits</a><a href="#takeaway">Takeaway</a><button type="button" class="restart-nav" data-restart>↺ Restart</button>
+</div></nav>
+
+<main>
+<figure class="plx" data-plx>
+  <img src="img/flag.jpg" alt="Dollar bills falling in front of an American flag" style="object-position:50% 50%">
+  <figcaption class="wrap"><span class="kicker">December 2007 to June 2009</span><strong>Eighteen months of recession. Years of fallout.</strong></figcaption>
+</figure>
+
+<section id="question"><div class="wrap"><div class="col stack rv">
+  <p class="kicker">The question</p>
+  <h2>How different was the economy in 2009, and what does the data say about why?</h2>
+  <p>You're in college now, and you were probably a toddler when this happened. You may remember a parent losing a job, a house going up for sale, or just adults being stressed. This story is written for you: people who lived through the Great Recession without seeing the numbers.</p>
+  <p>Economists at the National Bureau of Economic Research date the recession from <strong>December 2007 to June 2009</strong>. It was the deepest U.S. downturn since the 1930s. I look at three things people feel directly: <strong style="color:var(--jobs)">jobs</strong>, <strong style="color:var(--costs)">cost of living</strong> and <strong style="color:var(--stocks)">stocks</strong>, plus the thing that turned out to matter most, <strong style="color:var(--homes)">home prices</strong>.</p>
+  <p>The claim I test is simple. If the housing market caused the crash, housing should break first, and the damage should be worst in the jobs closest to housing.</p>
+</div></div></section>
+
+<figure class="plx" data-plx>
+  <img src="img/screen.jpg" alt="A dark trading screen showing price charts in green and red" style="object-position:50% 50%">
+  <figcaption class="wrap"><span class="kicker">Stocks</span><strong>Half the market's value, gone in 17 months.</strong></figcaption>
+</figure>
+
+<section id="machine"><div class="wrap">
+  <div class="col stack rv">
+    <p class="kicker">Evidence 1 · Interactive</p>
+    <h2>Pick a month. See how far the economy had moved.</h2>
+    <p>Drag the slider. Each tile compares the month you pick with December 2007, the month the recession officially began.</p>
+  </div>
+  <div class="figure card rv" id="fig-machine">
+    <div class="tm-head">
+      <div><div class="kicker">Selected month</div><div id="tmMonth" aria-live="polite">Mar 2009</div></div>
+      <p id="tmEvent"></p>
+    </div>
+    <div class="controls">
+      <input type="range" id="tmSlider" min="0" max="10" value="0" aria-label="Month to compare with December 2007">
+    </div>
+    <div class="tiles" id="tmTiles"></div>
+    <header><h3>Four measures, each set to 100 in December 2007</h3>
+      <p>A line at 50 means the measure was cut in half. A line at 200 means it doubled. The shaded band is the official recession.</p></header>
+    <div class="legend" id="tmLegend" role="group" aria-label="Show or hide lines"></div>
+    <div class="chart" id="tmChart"></div>
+    <p class="note">What to notice: the green home-price line is already falling before the recession band starts. Stocks and jobs break later and much faster. Consumer prices barely move by comparison.</p>
+  </div>
+</div></section>
+
+<section id="why"><div class="wrap">
+  <div class="col stack rv">
+    <p class="kicker">Evidence 2 · What fell first</p>
+    <h2>Home prices left the rest of the economy behind, then came back down.</h2>
+    <p>From January 2000 to the peak in July 2006, national home prices rose <strong class="num" data-stat="hpRise">85%</strong>. Over the same months, the general price of everything else people buy rose <strong class="num" data-stat="cpiRise">21%</strong>. The gap between the two lines below is the housing bubble.</p>
+  </div>
+  <div class="figure card rv">
+    <header><h3>Home prices vs. consumer prices, both set to 100 in January 2000</h3>
+      <p>S&amp;P Case-Shiller national home price index and the Consumer Price Index, monthly, 1990 to 2015. Hover to read the gap.</p></header>
+    <div class="chart" id="bubbleChart"></div>
+  </div>
+  <div class="dominoes rv">
+    <div class="domino" style="--c:var(--homes)"><span class="when">Jul 2006</span><b>Home prices peak</b><p>They slide for almost six years.</p></div>
+    <div class="domino" style="--c:var(--stocks)"><span class="when">Oct 2007 · 15 months later</span><b>Stocks peak</b><p>Half the market's value is gone by March 2009.</p></div>
+    <div class="domino" style="--c:var(--loss)"><span class="when">Late 2008</span><b>Output shrinks</b><p>The economy contracts at an 8.5% annual rate in the last quarter of 2008.</p></div>
+    <div class="domino" style="--c:var(--jobs)"><span class="when">Oct 2009</span><b>Unemployment peaks</b><p>15.4 million people are looking for work.</p></div>
+  </div>
+  <div class="col stack rv" style="margin-top:24px">
+    <p><strong>Pattern vs. explanation.</strong> The order is something I can observe: housing turned 15 months before stocks. That fits the idea that falling home prices set off the crisis. Order alone does not prove cause. The mechanism most historians describe, mortgage losses spreading through banks, is not something these four series can show.</p>
+  </div>
+</div></section>
+
+<figure class="plx" data-plx>
+  <img src="img/wallet.jpg" alt="Hands holding open an empty wallet" style="object-position:50% 40%">
+  <figcaption class="wrap"><span class="kicker">Jobs</span><strong>8.6 million more people out of work.</strong></figcaption>
+</figure>
+
+<section id="who"><div class="wrap">
+  <div class="col stack rv">
+    <p class="kicker">Evidence 3 · Who paid</p>
+    <h2>The crisis started in finance. Construction workers took the hit.</h2>
+    <p>Step through the years. In 2009, almost one in five construction workers was unemployed. In finance, where the bad mortgage bets were made, the rate was about one in sixteen.</p>
+  </div>
+  <div class="figure card rv">
+    <header><h3>Unemployment by industry, yearly average</h3>
+      <p>The black tick on each bar marks that industry's 2007 level, so you can see the change. Source: Bureau of Labor Statistics.</p></header>
+    <div class="controls">
+      <div id="indYear" aria-live="polite">2009</div>
+      <div class="seg" id="indYears" role="group" aria-label="Year"></div>
+      <div class="seg" id="indMode" role="group" aria-label="Measure">
+        <button type="button" data-mode="rate" aria-pressed="true">Rate (%)</button>
+        <button type="button" data-mode="count" aria-pressed="false">People</button>
+      </div>
+    </div>
+    <div class="bars" id="indBars" role="img" aria-label="Ranked bars of unemployment by industry for the selected year"></div>
+    <p class="note">What to notice: the industries tied to building and making things (construction, manufacturing) jump to the top. Government and education and health barely move. Switch to “People” and the largest group is manufacturing, with 1.9 million unemployed in 2009.</p>
+  </div>
+</div></section>
+
+<figure class="plx" data-plx>
+  <img src="img/candles.jpg" alt="Two lit candles sitting on a pile of dollar bills in the dark" style="object-position:50% 45%">
+  <figcaption class="wrap"><span class="kicker">Output and prices</span><strong>Spending stopped. Then prices fell.</strong></figcaption>
+</figure>
+
+<section id="costs"><div class="wrap">
+  <div class="col stack rv">
+    <p class="kicker">Evidence 4 · Output and cost of living</p>
+    <h2>The economy shrank for a year. Prices did something rare: they fell.</h2>
+    <p>Total output (real GDP) dropped <strong class="num" data-stat="gdpDrop">3.8%</strong> from the end of 2007 to mid-2009. And in July 2009, consumer prices were <strong class="num" data-stat="cpiLow">2.1%</strong> lower than a year earlier. Falling prices sound good, but here they were a symptom. People and businesses had stopped spending.</p>
+  </div>
+  <div class="figure card rv">
+    <div class="controls">
+      <div class="seg" id="costMode" role="group" aria-label="Chart">
+        <button type="button" data-mode="gdp" aria-pressed="true">Economic output</button>
+        <button type="button" data-mode="cpi" aria-pressed="false">Cost of living</button>
+      </div>
+    </div>
+    <header><h3 id="costTitle">Real GDP growth by quarter, annual rate</h3><p id="costSub">Bars below zero mean the economy got smaller that quarter. Source: Bureau of Economic Analysis.</p></header>
+    <div class="chart" id="costChart"></div>
+  </div>
+</div></section>
+
+<section id="recovery"><div class="wrap">
+  <div class="col stack rv">
+    <p class="kicker">Evidence 5 · The road back</p>
+    <h2>The fall took two years. The climb back took up to ten.</h2>
+    <p>Each bar shows how long a measure took to get back to its level before the crisis. Output recovered first. Workers and homeowners waited the longest.</p>
+  </div>
+  <div class="figure card rv">
+    <header><h3>Time from pre-crisis peak until that level was reached again</h3></header>
+    <div class="rec" id="recBars"></div>
+    <p class="note">The unemployment rate is a yearly average, so its bar is rounded to whole years.</p>
+  </div>
+  <div class="figure card rv">
+    <header><h3>How long a typical unemployed person had been looking for work</h3>
+      <p>Median weeks unemployed, monthly, 2005 to 2015. Source: Bureau of Labor Statistics via FRED.</p></header>
+    <div class="chart" id="durChart"></div>
+    <p class="note">What to notice: losing a job in 2010 was a different experience from losing one in 2006. The typical job search went from about 7 weeks to about 25, and had not returned to normal five years later.</p>
+  </div>
+  <div class="figure card rv">
+    <header><h3>Peak to bottom, in one table</h3></header>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Measure</th><th>Before</th><th>Worst point</th><th>Change</th></tr></thead>
+      <tbody id="sumTable"></tbody>
+    </table></div>
+  </div>
+</div></section>
+
+<section id="views"><div class="wrap">
+  <div class="col stack rv">
+    <p class="kicker">Two readings of the same crash</p>
+    <h2>Everyone agrees housing broke first. They disagree about who built the bubble.</h2>
+    <p>Congress created the Financial Crisis Inquiry Commission to explain what happened. Its 2011 report came with a formal dissent, so the same investigation produced two stories.</p>
+  </div>
+  <div class="two rv">
+    <div class="card view stack"><p class="src">FCIC majority report, 2011</p><h3>Wall Street and its regulators failed</h3>
+      <p>The majority called the crisis avoidable. It pointed to reckless lending, too much borrowing by big financial firms, and regulators who did not use the powers they had.</p>
+      <p class="note"><strong>My data:</strong> fits the timing (housing first, then markets) but cannot show risk-taking inside banks.</p></div>
+    <div class="card view stack"><p class="src">Dissent by Peter Wallison, 2011</p><h3>Government housing policy inflated the bubble</h3>
+      <p>The dissent argued that federal policy pushed lenders and the mortgage giants Fannie Mae and Freddie Mac toward riskier loans, so that the bubble was a policy failure more than a market one.</p>
+      <p class="note"><strong>My data:</strong> also fits. A bubble looks the same in a price index no matter who inflated it.</p></div>
+  </div>
+  <div class="col stack rv" style="margin-top:24px">
+    <p>What my analysis adds is the part neither side leads with: <strong>the cost did not land where the cause was.</strong> Whichever reading is right about blame, the unemployment data show the bill went to construction and factory workers, and it took them close to a decade to recover.</p>
+  </div>
+</div></section>
+
+<section id="limits"><div class="wrap">
+  <div class="col stack rv">
+    <p class="kicker">Uncertainty and limits</p>
+    <h2>What these numbers cannot tell you</h2>
+  </div>
+  <div class="limits rv">
+    <div class="card stack"><h3>Timing is not proof of cause</h3><p>Housing fell first, and that matches the standard explanation. A sequence in four national series cannot rule out other causes or show how the damage spread.</p></div>
+    <div class="card stack"><h3>Unemployment is a survey estimate</h3><p>The counts come from a monthly survey of about 60,000 households. The government puts the sampling error on a month-to-month change at roughly ±300,000 people. A swing of 8.6 million is far outside that, but small monthly wiggles are noise.</p></div>
+    <div class="card stack"><h3>The stock numbers are monthly averages</h3><p>I use Robert Shiller's monthly average of the S&amp;P 500, which gives a 51% drop. Measured from the highest daily close to the lowest, the drop was about 57%. Monthly averages smooth out the worst days.</p></div>
+    <div class="card stack"><h3>National averages hide people</h3><p>Home prices fell far more in Las Vegas or Phoenix than nationally. These series also say nothing about differences by race, age or income, which other research shows were large.</p></div>
+    <div class="card stack"><h3>Industry data stop early and are not seasonally adjusted</h3><p>The industry file ends in early 2010, so I compare full-year averages through 2009. Yearly averages remove seasonal swings, like construction slowing every winter.</p></div>
+    <div class="card stack"><h3>“Unemployed” leaves people out</h3><p>Someone who gave up looking for work is not counted as unemployed. The real loss of jobs was larger than the unemployment count shows.</p></div>
+  </div>
+</div></section>
+
+<section id="takeaway"><div class="wrap"><div class="col stack rv">
+  <p class="kicker">Takeaway</p>
+  <p class="takeaway">In 2009 the stock market was worth half what it had been, and twice as many people were out of work. The data show <mark>housing cracked first</mark>, and <mark>the workers farthest from Wall Street lost the most</mark> and waited the longest to recover.</p>
+  <p>Why it matters to you: recessions are not evenly shared. The next time you hear “the economy is down 3%,” ask which jobs, which cities, and for how long.</p>
+  <h3>Questions I could not answer</h3>
+  <p>How did this differ by state, age and race? Did people who lost construction jobs ever return to that work? How does the 2020 pandemic recession compare, where jobs fell faster but returned much sooner?</p>
+</div></div></section>
+</main>
+
+<footer><div class="wrap stack">
+  <p><strong>Data sources.</strong> S&amp;P 500 and Consumer Price Index: Robert Shiller's monthly dataset (CPI from the Bureau of Labor Statistics). Home prices: S&amp;P Case-Shiller U.S. National Home Price Index, seasonally adjusted. Unemployed persons and median weeks unemployed: Bureau of Labor Statistics series UNEMPLOY and UEMPMED via FRED. Unemployment rate, yearly: BLS, employment status of the civilian population. Unemployment by industry: BLS Current Population Survey, 2000 to 2010. Real GDP: Bureau of Economic Analysis. Recession dates: National Bureau of Economic Research.</p>
+</div></footer>
+<section id="finale" aria-label="The end">
+  <canvas class="l0" aria-hidden="true"></canvas><canvas class="l1" aria-hidden="true"></canvas><canvas class="l2" aria-hidden="true"></canvas><canvas class="l3" aria-hidden="true"></canvas>
+  <div class="start-inner">
+    <span class="start-kicker">The end · 2009 – 2017 · the climb back</span>
+    <button id="finaleBtn" type="button" data-restart>↺ Restart presentation</button>
+    <span class="start-hint">Back to the start screen</span>
+  </div>
+</section>
+<script>
+(function(){
+  var el = document.getElementById('finale'); if(!el) return;
+  var calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var L = [
+    {n:8, w:[.16,.28], h:[.14,.24], lw:1.4, a:.7,  dur:[9,14],  drift:6},
+    {n:5, w:[.3,.46],  h:[.24,.38], lw:2.2, a:.85, dur:[7,11],  drift:12},
+    {n:2, w:[.6,.9],   h:[.42,.6],  lw:3.4, a:1,   dur:[6,9],   drift:22},
+    {n:2, w:[1.1,1.5], h:[.8,1.1],  lw:16,  a:.9,  dur:[10,14], drift:40}
+  ];
+  var cvs = [].slice.call(el.querySelectorAll('canvas')), W = 0, H = 0, dpr = 1, raf = 0, running = false, col = '61,220,132';
+  function rnd(a,b){ return a + Math.random()*(b-a); }
+  function make(l, stagger){
+    var n = 70, v = 0, pts = [], surge = Math.floor(rnd(.3,.7)*n), i;
+    for(i=0;i<n;i++){ v += rnd(-.75,1) + (i>surge && i<surge+10 ? rnd(1.2,3.2) : 0) + (i<surge ? .02 : .55); pts.push(v); }
+    var lo = Math.min.apply(null,pts), hi = Math.max.apply(null,pts);
+    var w = rnd(l.w[0],l.w[1]), h = rnd(l.h[0],l.h[1]);
+    return {pts:pts.map(function(p){ return (p-lo)/(hi-lo||1); }), w:w, h:h, x:rnd(-.15, 1.05-w*.7), y:rnd(-.05, 1-h*.7),
+            dur:rnd(l.dur[0],l.dur[1])*1000, t0:performance.now() - (stagger ? Math.random()*l.dur[1]*1000 : 0), vx:rnd(-1,1)};
+  }
+  L.forEach(function(l){ l.g = []; for(var i=0;i<l.n;i++) l.g.push(make(l,true)); });
+  function size(){ dpr = Math.min(2, devicePixelRatio||1); W = el.clientWidth*1.08; H = el.clientHeight*1.08;
+    cvs.forEach(function(c){ c.width = W*dpr; c.height = H*dpr; }); }
+  function frame(now){
+    L.forEach(function(l, li){
+      var c = cvs[li].getContext('2d'); c.setTransform(dpr,0,0,dpr,0,0); c.clearRect(0,0,W,H); c.lineJoin = c.lineCap = 'round';
+      l.g.forEach(function(g, gi){
+        var p = calm ? .8 : (now - g.t0)/g.dur;
+        if(p > 1.25 || p < 0){ l.g[gi] = make(l,false); return; }
+        var draw = Math.min(1, p/.8), fade = p < .08 ? p/.08 : p > 1 ? Math.max(0, 1-(p-1)/.25) : 1;
+        var ox = (g.x + (calm ? 0 : g.vx*p*l.drift/1000*8))*W, oy = (g.y - (calm ? 0 : p*l.drift/1000*6))*H, gw = g.w*W, gh = g.h*H;
+        var last = draw*(g.pts.length-1), k = Math.floor(last), f = last-k, i, x, y;
+        c.beginPath();
+        for(i=0;i<=k;i++){ x = ox + gw*i/(g.pts.length-1); y = oy + gh*(1-g.pts[i]); i ? c.lineTo(x,y) : c.moveTo(x,y); }
+        if(k < g.pts.length-1){ x = ox + gw*(k+f)/(g.pts.length-1); y = oy + gh*(1-(g.pts[k] + (g.pts[k+1]-g.pts[k])*f)); c.lineTo(x,y); }
+        c.globalAlpha = l.a*fade; c.strokeStyle = 'rgba('+col+',1)'; c.lineWidth = l.lw; c.stroke();
+        if(li > 0){ c.lineTo(x, oy+gh*1.15); c.lineTo(ox, oy+gh*1.15); c.closePath();
+          var gr = c.createLinearGradient(0,oy,0,oy+gh*1.15); gr.addColorStop(0,'rgba('+col+',.22)'); gr.addColorStop(1,'rgba('+col+',0)'); c.fillStyle = gr; c.globalAlpha = l.a*fade*.8; c.fill(); }
+        if(li === 2 || li === 1){ c.globalAlpha = fade; c.beginPath(); c.arc(x,y,l.lw*1.9,0,7); c.fillStyle = '#fff'; c.fill(); }
+      });
+    });
+    if(running && !calm) raf = requestAnimationFrame(frame);
+  }
+  function play(on){
+    if(on === running) return; running = on; cancelAnimationFrame(raf);
+    if(on){ var now = performance.now(); if(!el.classList.contains('seen')) L.forEach(function(l){ for(var i=0;i<l.g.length;i++) l.g[i] = make(l,true); });
+      el.classList.add('seen'); size(); frame(now); }
+  }
+  if('IntersectionObserver' in window) new IntersectionObserver(function(es){ play(es[es.length-1].isIntersecting); }, {threshold:.05}).observe(el);
+  else play(true);
+  addEventListener('resize', function(){ if(running || calm){ size(); frame(performance.now()); } });
+  document.addEventListener('site:restart', function(){ play(false); el.classList.remove('seen'); });
+})();
+</script>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script>
+const DATA = {"m":[{"d":"1990-01","sp":339.97,"cpi":127.4,"hp":76.53,"un":6752,"dur":5.1},{"d":"1990-02","sp":330.45,"cpi":128.0,"hp":76.59,"un":6651,"dur":5.3},{"d":"1990-03","sp":338.46,"cpi":128.7,"hp":76.79,"un":6598,"dur":5.1},{"d":"1990-04","sp":338.18,"cpi":128.9,"hp":77.04,"un":6797,"dur":4.8},{"d":"1990-05","sp":350.25,"cpi":129.2,"hp":77.3,"un":6742,"dur":5.2},{"d":"1990-06","sp":360.39,"cpi":129.9,"hp":77.5,"un":6590,"dur":5.2},{"d":"1990-07","sp":360.03,"cpi":130.4,"hp":77.56,"un":6922,"dur":5.4},{"d":"1990-08","sp":330.75,"cpi":131.6,"hp":77.48,"un":7188,"dur":5.4},{"d":"1990-09","sp":315.41,"cpi":132.7,"hp":77.23,"un":7368,"dur":5.6},{"d":"1990-10","sp":307.12,"cpi":133.5,"hp":76.91,"un":7459,"dur":5.8},{"d":"1990-11","sp":315.29,"cpi":133.8,"hp":76.38,"un":7764,"dur":5.7},{"d":"1990-12","sp":328.75,"cpi":133.8,"hp":75.97,"un":7901,"dur":5.9},{"d":"1991-01","sp":325.49,"cpi":134.6,"hp":75.53,"un":8015,"dur":6.0},{"d":"1991-02","sp":362.26,"cpi":134.8,"hp":75.25,"un":8265,"dur":6.2},{"d":"1991-03","sp":372.28,"cpi":135.0,"hp":75.13,"un":8586,"dur":6.7},{"d":"1991-04","sp":379.68,"cpi":135.2,"hp":75.31,"un":8439,"dur":6.6},{"d":"1991-05","sp":377.99,"cpi":135.6,"hp":75.77,"un":8736,"dur":6.4},{"d":"1991-06","sp":378.29,"cpi":136.0,"hp":76.25,"un":8692,"dur":6.9},{"d":"1991-07","sp":380.23,"cpi":136.2,"hp":76.51,"un":8586,"dur":7.0},{"d":"1991-08","sp":389.4,"cpi":136.6,"hp":76.59,"un":8666,"dur":7.3},{"d":"1991-09","sp":387.2,"cpi":137.2,"hp":76.57,"un":8722,"dur":6.8},{"d":"1991-10","sp":386.88,"cpi":137.4,"hp":76.29,"un":8842,"dur":7.2},{"d":"1991-11","sp":385.92,"cpi":137.8,"hp":76.03,"un":8931,"dur":7.5},{"d":"1991-12","sp":388.51,"cpi":137.9,"hp":75.84,"un":9198,"dur":7.8},{"d":"1992-01","sp":416.08,"cpi":138.1,"hp":75.7,"un":9283,"dur":8.1},{"d":"1992-02","sp":412.56,"cpi":138.6,"hp":75.66,"un":9454,"dur":8.2},{"d":"1992-03","sp":407.36,"cpi":139.3,"hp":75.81,"un":9460,"dur":8.3},{"d":"1992-04","sp":407.41,"cpi":139.5,"hp":76.08,"un":9415,"dur":8.5},{"d":"1992-05","sp":414.81,"cpi":139.7,"hp":76.4,"un":9744,"dur":8.8},{"d":"1992-06","sp":408.27,"cpi":140.2,"hp":76.6,"un":10040,"dur":8.7},{"d":"1992-07","sp":415.05,"cpi":140.5,"hp":76.71,"un":9850,"dur":8.6},{"d":"1992-08","sp":417.93,"cpi":140.9,"hp":76.73,"un":9787,"dur":8.8},{"d":"1992-09","sp":418.48,"cpi":141.3,"hp":76.63,"un":9781,"dur":8.6},{"d":"1992-10","sp":412.5,"cpi":141.8,"hp":76.6,"un":9398,"dur":9.0},{"d":"1992-11","sp":422.84,"cpi":142.0,"hp":76.58,"un":9565,"dur":9.0},{"d":"1992-12","sp":435.64,"cpi":141.9,"hp":76.47,"un":9557,"dur":9.3},{"d":"1993-01","sp":435.23,"cpi":142.6,"hp":76.4,"un":9325,"dur":8.6},{"d":"1993-02","sp":441.7,"cpi":143.1,"hp":76.33,"un":9183,"dur":8.5},{"d":"1993-03","sp":450.16,"cpi":143.6,"hp":76.38,"un":9056,"dur":8.5},{"d":"1993-04","sp":443.08,"cpi":144.0,"hp":76.66,"un":9110,"dur":8.4},{"d":"1993-05","sp":445.25,"cpi":144.2,"hp":77.03,"un":9149,"dur":8.1},{"d":"1993-06","sp":448.06,"cpi":144.4,"hp":77.52,"un":9121,"dur":8.3},{"d":"1993-07","sp":447.29,"cpi":144.4,"hp":77.89,"un":8930,"dur":8.2},{"d":"1993-08","sp":454.13,"cpi":144.8,"hp":78.13,"un":8763,"dur":8.2},{"d":"1993-09","sp":459.24,"cpi":145.1,"hp":78.2,"un":8714,"dur":8.3},{"d":"1993-10","sp":463.9,"cpi":145.7,"hp":78.17,"un":8750,"dur":8.0},{"d":"1993-11","sp":462.89,"cpi":145.8,"hp":78.17,"un":8542,"dur":8.3},{"d":"1993-12","sp":465.95,"cpi":145.8,"hp":78.11,"un":8477,"dur":8.3},{"d":"1994-01","sp":472.99,"cpi":146.2,"hp":78.2,"un":8630,"dur":8.6},{"d":"1994-02","sp":471.58,"cpi":146.7,"hp":78.2,"un":8583,"dur":9.2},{"d":"1994-03","sp":463.81,"cpi":147.2,"hp":78.35,"un":8470,"dur":9.3},{"d":"1994-04","sp":447.23,"cpi":147.4,"hp":78.7,"un":8331,"dur":9.1},{"d":"1994-05","sp":450.9,"cpi":147.5,"hp":79.21,"un":7915,"dur":9.2},{"d":"1994-06","sp":454.83,"cpi":148.0,"hp":79.7,"un":7927,"dur":9.3},{"d":"1994-07","sp":451.4,"cpi":148.4,"hp":80.06,"un":7946,"dur":9.0},{"d":"1994-08","sp":464.24,"cpi":149.0,"hp":80.32,"un":7933,"dur":8.9},{"d":"1994-09","sp":466.96,"cpi":149.4,"hp":80.34,"un":7734,"dur":9.2},{"d":"1994-10","sp":463.81,"cpi":149.5,"hp":80.3,"un":7632,"dur":10.0},{"d":"1994-11","sp":461.01,"cpi":149.7,"hp":80.17,"un":7375,"dur":9.0},{"d":"1994-12","sp":455.19,"cpi":149.7,"hp":80.08,"un":7230,"dur":8.7},{"d":"1995-01","sp":465.25,"cpi":150.3,"hp":80.03,"un":7375,"dur":8.0},{"d":"1995-02","sp":481.92,"cpi":150.9,"hp":79.99,"un":7187,"dur":8.1},{"d":"1995-03","sp":493.15,"cpi":151.4,"hp":80.08,"un":7153,"dur":8.3},{"d":"1995-04","sp":507.91,"cpi":151.9,"hp":80.37,"un":7645,"dur":8.3},{"d":"1995-05","sp":523.81,"cpi":152.2,"hp":80.69,"un":7430,"dur":9.1},{"d":"1995-06","sp":539.35,"cpi":152.5,"hp":81.07,"un":7427,"dur":7.9},{"d":"1995-07","sp":557.37,"cpi":152.5,"hp":81.41,"un":7527,"dur":8.5},{"d":"1995-08","sp":559.11,"cpi":152.9,"hp":81.65,"un":7484,"dur":8.3},{"d":"1995-09","sp":578.77,"cpi":153.2,"hp":81.74,"un":7478,"dur":7.9},{"d":"1995-10","sp":582.92,"cpi":153.7,"hp":81.73,"un":7328,"dur":8.2},{"d":"1995-11","sp":595.53,"cpi":153.6,"hp":81.63,"un":7426,"dur":8.0},{"d":"1995-12","sp":614.57,"cpi":153.5,"hp":81.51,"un":7423,"dur":8.3},{"d":"1996-01","sp":614.42,"cpi":154.4,"hp":81.43,"un":7491,"dur":8.3},{"d":"1996-02","sp":649.54,"cpi":154.9,"hp":81.4,"un":7313,"dur":7.8},{"d":"1996-03","sp":647.07,"cpi":155.7,"hp":81.67,"un":7318,"dur":8.3},{"d":"1996-04","sp":647.17,"cpi":156.3,"hp":82.12,"un":7415,"dur":8.6},{"d":"1996-05","sp":661.23,"cpi":156.6,"hp":82.6,"un":7423,"dur":8.6},{"d":"1996-06","sp":668.5,"cpi":156.7,"hp":83.05,"un":7095,"dur":8.3},{"d":"1996-07","sp":644.07,"cpi":157.0,"hp":83.42,"un":7337,"dur":8.3},{"d":"1996-08","sp":662.68,"cpi":157.3,"hp":83.64,"un":6882,"dur":8.4},{"d":"1996-09","sp":674.88,"cpi":157.8,"hp":83.7,"un":6979,"dur":8.5},{"d":"1996-10","sp":701.46,"cpi":158.3,"hp":83.63,"un":7031,"dur":8.3},{"d":"1996-11","sp":735.67,"cpi":158.6,"hp":83.56,"un":7236,"dur":7.7},{"d":"1996-12","sp":743.25,"cpi":158.6,"hp":83.49,"un":7253,"dur":7.8},{"d":"1997-01","sp":766.22,"cpi":159.1,"hp":83.53,"un":7158,"dur":7.8},{"d":"1997-02","sp":798.39,"cpi":159.6,"hp":83.6,"un":7102,"dur":8.1},{"d":"1997-03","sp":792.16,"cpi":160.0,"hp":83.91,"un":7000,"dur":7.9},{"d":"1997-04","sp":763.93,"cpi":160.2,"hp":84.32,"un":6873,"dur":8.3},{"d":"1997-05","sp":833.09,"cpi":160.1,"hp":84.86,"un":6655,"dur":8.0},{"d":"1997-06","sp":876.29,"cpi":160.3,"hp":85.4,"un":6799,"dur":8.0},{"d":"1997-07","sp":925.29,"cpi":160.5,"hp":85.84,"un":6655,"dur":8.3},{"d":"1997-08","sp":927.24,"cpi":160.8,"hp":86.15,"un":6608,"dur":7.8},{"d":"1997-09","sp":937.02,"cpi":161.2,"hp":86.31,"un":6656,"dur":8.2},{"d":"1997-10","sp":951.16,"cpi":161.6,"hp":86.41,"un":6454,"dur":7.7},{"d":"1997-11","sp":938.92,"cpi":161.5,"hp":86.63,"un":6308,"dur":7.6},{"d":"1997-12","sp":962.37,"cpi":161.3,"hp":86.85,"un":6476,"dur":7.5},{"d":"1998-01","sp":963.36,"cpi":161.6,"hp":87.17,"un":6368,"dur":7.4},{"d":"1998-02","sp":1023.74,"cpi":161.9,"hp":87.38,"un":6306,"dur":7.0},{"d":"1998-03","sp":1076.83,"cpi":162.2,"hp":87.88,"un":6422,"dur":6.8},{"d":"1998-04","sp":1112.2,"cpi":162.5,"hp":88.56,"un":5941,"dur":6.7},{"d":"1998-05","sp":1108.42,"cpi":162.8,"hp":89.37,"un":6047,"dur":6.0},{"d":"1998-06","sp":1108.39,"cpi":163.0,"hp":90.19,"un":6212,"dur":6.9},{"d":"1998-07","sp":1156.58,"cpi":163.2,"hp":90.86,"un":6259,"dur":6.7},{"d":"1998-08","sp":1074.62,"cpi":163.4,"hp":91.41,"un":6179,"dur":6.8},{"d":"1998-09","sp":1020.64,"cpi":163.6,"hp":91.75,"un":6300,"dur":6.7},{"d":"1998-10","sp":1032.47,"cpi":164.0,"hp":92.0,"un":6280,"dur":5.8},{"d":"1998-11","sp":1144.43,"cpi":164.0,"hp":92.2,"un":6100,"dur":6.6},{"d":"1998-12","sp":1190.05,"cpi":163.9,"hp":92.44,"un":6032,"dur":6.8},{"d":"1999-01","sp":1248.77,"cpi":164.3,"hp":92.71,"un":5976,"dur":6.9},{"d":"1999-02","sp":1246.58,"cpi":164.5,"hp":92.98,"un":6111,"dur":6.8},{"d":"1999-03","sp":1281.66,"cpi":165.0,"hp":93.61,"un":5783,"dur":6.8},{"d":"1999-04","sp":1334.76,"cpi":166.2,"hp":94.44,"un":6004,"dur":6.2},{"d":"1999-05","sp":1332.07,"cpi":166.2,"hp":95.36,"un":5796,"dur":6.5},{"d":"1999-06","sp":1322.55,"cpi":166.2,"hp":96.36,"un":5951,"dur":6.3},{"d":"1999-07","sp":1380.99,"cpi":166.7,"hp":97.19,"un":6025,"dur":5.8},{"d":"1999-08","sp":1327.49,"cpi":167.1,"hp":97.9,"un":5838,"dur":6.5},{"d":"1999-09","sp":1318.17,"cpi":167.9,"hp":98.4,"un":5915,"dur":6.0},{"d":"1999-10","sp":1300.01,"cpi":168.2,"hp":98.83,"un":5778,"dur":6.1},{"d":"1999-11","sp":1391.0,"cpi":168.3,"hp":99.15,"un":5716,"dur":6.2},{"d":"1999-12","sp":1428.68,"cpi":168.3,"hp":99.54,"un":5653,"dur":5.8},{"d":"2000-01","sp":1425.59,"cpi":168.8,"hp":100.0,"un":5708,"dur":5.8},{"d":"2000-02","sp":1388.87,"cpi":169.8,"hp":100.57,"un":5858,"dur":6.1},{"d":"2000-03","sp":1442.21,"cpi":171.2,"hp":101.47,"un":5733,"dur":6.0},{"d":"2000-04","sp":1461.36,"cpi":171.3,"hp":102.54,"un":5481,"dur":6.1},{"d":"2000-05","sp":1418.48,"cpi":171.5,"hp":103.7,"un":5758,"dur":5.8},{"d":"2000-06","sp":1461.96,"cpi":172.4,"hp":104.86,"un":5651,"dur":5.7},{"d":"2000-07","sp":1473.0,"cpi":172.8,"hp":105.72,"un":5747,"dur":6.0},{"d":"2000-08","sp":1485.46,"cpi":172.8,"hp":106.52,"un":5853,"dur":6.3},{"d":"2000-09","sp":1468.05,"cpi":173.7,"hp":107.14,"un":5625,"dur":5.2},{"d":"2000-10","sp":1390.14,"cpi":174.0,"hp":107.73,"un":5534,"dur":6.1},{"d":"2000-11","sp":1378.04,"cpi":174.1,"hp":108.29,"un":5639,"dur":6.1},{"d":"2000-12","sp":1330.93,"cpi":174.0,"hp":108.79,"un":5634,"dur":6.0},{"d":"2001-01","sp":1335.63,"cpi":175.1,"hp":109.22,"un":6023,"dur":5.8},{"d":"2001-02","sp":1305.75,"cpi":175.8,"hp":109.64,"un":6089,"dur":6.1},{"d":"2001-03","sp":1185.85,"cpi":176.2,"hp":110.39,"un":6141,"dur":6.6},{"d":"2001-04","sp":1189.84,"cpi":176.9,"hp":111.25,"un":6271,"dur":5.9},{"d":"2001-05","sp":1270.37,"cpi":177.7,"hp":112.2,"un":6226,"dur":6.3},{"d":"2001-06","sp":1238.71,"cpi":178.0,"hp":113.27,"un":6484,"dur":6.0},{"d":"2001-07","sp":1204.45,"cpi":177.5,"hp":114.23,"un":6583,"dur":6.8},{"d":"2001-08","sp":1178.5,"cpi":177.5,"hp":114.99,"un":7042,"dur":6.9},{"d":"2001-09","sp":1044.64,"cpi":178.3,"hp":115.47,"un":7142,"dur":7.2},{"d":"2001-10","sp":1076.59,"cpi":177.7,"hp":115.68,"un":7694,"dur":7.3},{"d":"2001-11","sp":1129.68,"cpi":177.4,"hp":115.84,"un":8003,"dur":7.7},{"d":"2001-12","sp":1144.93,"cpi":176.7,"hp":116.06,"un":8258,"dur":8.2},{"d":"2002-01","sp":1140.21,"cpi":177.1,"hp":116.44,"un":8182,"dur":8.4},{"d":"2002-02","sp":1100.67,"cpi":177.8,"hp":116.92,"un":8215,"dur":8.3},{"d":"2002-03","sp":1153.79,"cpi":178.8,"hp":117.93,"un":8304,"dur":8.4},{"d":"2002-04","sp":1111.93,"cpi":179.8,"hp":119.21,"un":8599,"dur":8.9},{"d":"2002-05","sp":1079.25,"cpi":179.8,"hp":120.79,"un":8399,"dur":9.5},{"d":"2002-06","sp":1014.02,"cpi":179.9,"hp":122.33,"un":8393,"dur":11.0},{"d":"2002-07","sp":903.59,"cpi":180.1,"hp":123.69,"un":8390,"dur":8.9},{"d":"2002-08","sp":912.55,"cpi":180.7,"hp":124.73,"un":8304,"dur":9.0},{"d":"2002-09","sp":867.81,"cpi":181.0,"hp":125.5,"un":8251,"dur":9.5},{"d":"2002-10","sp":854.63,"cpi":181.3,"hp":126.14,"un":8307,"dur":9.6},{"d":"2002-11","sp":909.93,"cpi":181.3,"hp":126.64,"un":8520,"dur":9.3},{"d":"2002-12","sp":899.18,"cpi":180.9,"hp":127.15,"un":8640,"dur":9.6},{"d":"2003-01","sp":895.84,"cpi":181.7,"hp":127.65,"un":8520,"dur":9.6},{"d":"2003-02","sp":837.03,"cpi":183.1,"hp":128.33,"un":8618,"dur":9.5},{"d":"2003-03","sp":846.63,"cpi":184.2,"hp":129.31,"un":8588,"dur":9.7},{"d":"2003-04","sp":890.03,"cpi":183.8,"hp":130.49,"un":8842,"dur":10.2},{"d":"2003-05","sp":935.96,"cpi":183.5,"hp":131.84,"un":8957,"dur":9.9},{"d":"2003-06","sp":988.0,"cpi":183.7,"hp":133.23,"un":9266,"dur":11.5},{"d":"2003-07","sp":992.54,"cpi":183.9,"hp":134.65,"un":9011,"dur":10.3},{"d":"2003-08","sp":989.53,"cpi":184.6,"hp":135.97,"un":8896,"dur":10.1},{"d":"2003-09","sp":1019.44,"cpi":185.2,"hp":137.08,"un":8921,"dur":10.2},{"d":"2003-10","sp":1038.73,"cpi":185.0,"hp":137.98,"un":8732,"dur":10.4},{"d":"2003-11","sp":1049.9,"cpi":184.5,"hp":138.77,"un":8576,"dur":10.3},{"d":"2003-12","sp":1080.64,"cpi":184.3,"hp":139.63,"un":8317,"dur":10.4},{"d":"2004-01","sp":1132.52,"cpi":185.2,"hp":140.71,"un":8370,"dur":10.6},{"d":"2004-02","sp":1143.36,"cpi":186.2,"hp":142.03,"un":8167,"dur":10.2},{"d":"2004-03","sp":1123.98,"cpi":187.4,"hp":144.08,"un":8491,"dur":10.2},{"d":"2004-04","sp":1133.36,"cpi":188.0,"hp":146.18,"un":8170,"dur":9.5},{"d":"2004-05","sp":1102.78,"cpi":189.1,"hp":148.34,"un":8212,"dur":9.9},{"d":"2004-06","sp":1132.76,"cpi":189.7,"hp":150.52,"un":8286,"dur":11.0},{"d":"2004-07","sp":1105.85,"cpi":189.4,"hp":152.34,"un":8136,"dur":8.9},{"d":"2004-08","sp":1088.94,"cpi":189.5,"hp":153.81,"un":7990,"dur":9.2},{"d":"2004-09","sp":1117.66,"cpi":189.9,"hp":155.11,"un":7927,"dur":9.6},{"d":"2004-10","sp":1117.21,"cpi":190.9,"hp":156.3,"un":8061,"dur":9.5},{"d":"2004-11","sp":1168.94,"cpi":191.0,"hp":157.5,"un":7932,"dur":9.7},{"d":"2004-12","sp":1199.21,"cpi":190.3,"hp":158.67,"un":7934,"dur":9.5},{"d":"2005-01","sp":1181.41,"cpi":190.7,"hp":160.13,"un":7784,"dur":9.4},{"d":"2005-02","sp":1199.63,"cpi":191.8,"hp":161.93,"un":7980,"dur":9.2},{"d":"2005-03","sp":1194.9,"cpi":193.3,"hp":164.58,"un":7737,"dur":9.3},{"d":"2005-04","sp":1164.43,"cpi":194.6,"hp":167.0,"un":7672,"dur":9.0},{"d":"2005-05","sp":1178.28,"cpi":194.4,"hp":169.55,"un":7651,"dur":9.1},{"d":"2005-06","sp":1202.25,"cpi":194.5,"hp":172.02,"un":7524,"dur":9.0},{"d":"2005-07","sp":1222.24,"cpi":195.4,"hp":174.1,"un":7406,"dur":8.8},{"d":"2005-08","sp":1224.27,"cpi":196.4,"hp":175.93,"un":7345,"dur":9.2},{"d":"2005-09","sp":1225.92,"cpi":198.8,"hp":177.61,"un":7553,"dur":8.4},{"d":"2005-10","sp":1191.96,"cpi":199.2,"hp":178.75,"un":7453,"dur":8.6},{"d":"2005-11","sp":1237.37,"cpi":197.6,"hp":179.68,"un":7566,"dur":8.5},{"d":"2005-12","sp":1262.07,"cpi":196.8,"hp":180.11,"un":7279,"dur":8.7},{"d":"2006-01","sp":1278.73,"cpi":198.3,"hp":180.83,"un":7064,"dur":8.6},{"d":"2006-02","sp":1276.65,"cpi":198.7,"hp":181.5,"un":7184,"dur":9.1},{"d":"2006-03","sp":1293.74,"cpi":199.8,"hp":182.75,"un":7072,"dur":8.7},{"d":"2006-04","sp":1302.17,"cpi":201.5,"hp":183.65,"un":7120,"dur":8.4},{"d":"2006-05","sp":1290.01,"cpi":202.5,"hp":184.38,"un":6980,"dur":8.5},{"d":"2006-06","sp":1253.17,"cpi":202.9,"hp":184.55,"un":7001,"dur":7.3},{"d":"2006-07","sp":1260.24,"cpi":203.5,"hp":184.61,"un":7175,"dur":8.0},{"d":"2006-08","sp":1287.15,"cpi":203.9,"hp":184.41,"un":7091,"dur":8.4},{"d":"2006-09","sp":1317.74,"cpi":202.9,"hp":184.2,"un":6847,"dur":8.0},{"d":"2006-10","sp":1363.38,"cpi":201.8,"hp":184.05,"un":6727,"dur":7.9},{"d":"2006-11","sp":1388.64,"cpi":201.5,"hp":183.63,"un":6872,"dur":8.3},{"d":"2006-12","sp":1416.42,"cpi":201.8,"hp":183.23,"un":6762,"dur":7.5},{"d":"2007-01","sp":1424.16,"cpi":202.42,"hp":182.72,"un":7116,"dur":8.3},{"d":"2007-02","sp":1444.8,"cpi":203.5,"hp":182.47,"un":6927,"dur":8.5},{"d":"2007-03","sp":1406.95,"cpi":205.35,"hp":182.19,"un":6731,"dur":9.1},{"d":"2007-04","sp":1463.64,"cpi":206.69,"hp":182.13,"un":6850,"dur":8.6},{"d":"2007-05","sp":1511.14,"cpi":207.95,"hp":181.88,"un":6766,"dur":8.2},{"d":"2007-06","sp":1514.19,"cpi":208.35,"hp":181.54,"un":6979,"dur":7.7},{"d":"2007-07","sp":1520.71,"cpi":208.3,"hp":180.99,"un":7149,"dur":8.7},{"d":"2007-08","sp":1454.62,"cpi":207.92,"hp":180.23,"un":7067,"dur":8.8},{"d":"2007-09","sp":1497.12,"cpi":208.49,"hp":179.12,"un":7170,"dur":8.7},{"d":"2007-10","sp":1539.66,"cpi":208.94,"hp":177.53,"un":7237,"dur":8.4},{"d":"2007-11","sp":1463.39,"cpi":210.18,"hp":175.16,"un":7240,"dur":8.6},{"d":"2007-12","sp":1479.22,"cpi":210.04,"hp":173.34,"un":7645,"dur":8.4},{"d":"2008-01","sp":1378.76,"cpi":211.08,"hp":171.08,"un":7685,"dur":9.0},{"d":"2008-02","sp":1354.87,"cpi":211.69,"hp":169.19,"un":7497,"dur":8.7},{"d":"2008-03","sp":1316.94,"cpi":213.53,"hp":167.9,"un":7822,"dur":8.7},{"d":"2008-04","sp":1370.47,"cpi":214.82,"hp":167.32,"un":7637,"dur":9.4},{"d":"2008-05","sp":1403.22,"cpi":216.63,"hp":167.01,"un":8395,"dur":7.9},{"d":"2008-06","sp":1341.25,"cpi":218.81,"hp":166.53,"un":8575,"dur":9.0},{"d":"2008-07","sp":1257.33,"cpi":219.96,"hp":165.71,"un":8937,"dur":9.7},{"d":"2008-08","sp":1281.47,"cpi":219.09,"hp":164.28,"un":9438,"dur":9.7},{"d":"2008-09","sp":1216.95,"cpi":218.78,"hp":161.91,"un":9494,"dur":10.2},{"d":"2008-10","sp":968.8,"cpi":216.57,"hp":159.16,"un":10074,"dur":10.4},{"d":"2008-11","sp":883.04,"cpi":212.43,"hp":156.07,"un":10538,"dur":9.8},{"d":"2008-12","sp":877.56,"cpi":210.23,"hp":152.54,"un":11286,"dur":10.5},{"d":"2009-01","sp":865.58,"cpi":211.14,"hp":149.36,"un":12058,"dur":10.7},{"d":"2009-02","sp":805.23,"cpi":212.19,"hp":147.62,"un":12898,"dur":11.7},{"d":"2009-03","sp":757.13,"cpi":212.71,"hp":146.51,"un":13426,"dur":12.3},{"d":"2009-04","sp":848.15,"cpi":213.24,"hp":146.94,"un":13853,"dur":13.1},{"d":"2009-05","sp":902.41,"cpi":213.86,"hp":148.17,"un":14499,"dur":14.2},{"d":"2009-06","sp":926.12,"cpi":215.69,"hp":149.79,"un":14707,"dur":17.2},{"d":"2009-07","sp":935.82,"cpi":215.35,"hp":150.75,"un":14601,"dur":16.0},{"d":"2009-08","sp":1009.73,"cpi":215.83,"hp":150.67,"un":14814,"dur":16.3},{"d":"2009-09","sp":1044.55,"cpi":215.97,"hp":149.63,"un":15009,"dur":17.8},{"d":"2009-10","sp":1067.66,"cpi":216.18,"hp":148.59,"un":15352,"dur":18.9},{"d":"2009-11","sp":1088.07,"cpi":216.33,"hp":147.94,"un":15219,"dur":19.8},{"d":"2009-12","sp":1110.38,"cpi":215.95,"hp":146.67,"un":15098,"dur":20.1},{"d":"2010-01","sp":1123.58,"cpi":216.69,"hp":145.0,"un":15046,"dur":20.0},{"d":"2010-02","sp":1089.16,"cpi":216.74,"hp":143.06,"un":15113,"dur":19.9},{"d":"2010-03","sp":1152.05,"cpi":217.63,"hp":143.59,"un":15202,"dur":20.4},{"d":"2010-04","sp":1197.32,"cpi":218.01,"hp":145.4,"un":15325,"dur":22.1},{"d":"2010-05","sp":1125.06,"cpi":218.18,"hp":147.03,"un":14849,"dur":22.3},{"d":"2010-06","sp":1083.36,"cpi":217.97,"hp":147.7,"un":14474,"dur":25.2},{"d":"2010-07","sp":1079.8,"cpi":218.01,"hp":147.56,"un":14512,"dur":22.3},{"d":"2010-08","sp":1087.28,"cpi":218.31,"hp":146.43,"un":14648,"dur":21.0},{"d":"2010-09","sp":1122.08,"cpi":218.44,"hp":144.61,"un":14579,"dur":20.3},{"d":"2010-10","sp":1171.58,"cpi":218.71,"hp":143.13,"un":14516,"dur":21.2},{"d":"2010-11","sp":1198.89,"cpi":218.8,"hp":141.81,"un":15081,"dur":21.0},{"d":"2010-12","sp":1241.53,"cpi":219.18,"hp":140.62,"un":14348,"dur":21.9},{"d":"2011-01","sp":1282.62,"cpi":220.22,"hp":139.03,"un":14013,"dur":21.5},{"d":"2011-02","sp":1321.12,"cpi":221.31,"hp":137.72,"un":13820,"dur":21.1},{"d":"2011-03","sp":1304.49,"cpi":223.47,"hp":137.78,"un":13737,"dur":21.5},{"d":"2011-04","sp":1331.51,"cpi":224.91,"hp":139.15,"un":13957,"dur":20.9},{"d":"2011-05","sp":1338.31,"cpi":225.96,"hp":140.69,"un":13855,"dur":21.6},{"d":"2011-06","sp":1287.29,"cpi":225.72,"hp":141.94,"un":13962,"dur":22.4},{"d":"2011-07","sp":1325.19,"cpi":225.92,"hp":142.34,"un":13763,"dur":22.0},{"d":"2011-08","sp":1185.31,"cpi":226.54,"hp":141.78,"un":13818,"dur":22.4},{"d":"2011-09","sp":1173.88,"cpi":226.89,"hp":140.16,"un":13948,"dur":22.0},{"d":"2011-10","sp":1207.22,"cpi":226.42,"hp":138.4,"un":13594,"dur":20.6},{"d":"2011-11","sp":1226.42,"cpi":226.23,"hp":136.65,"un":13302,"dur":20.8},{"d":"2011-12","sp":1243.32,"cpi":225.67,"hp":135.16,"un":13093,"dur":20.5},{"d":"2012-01","sp":1300.58,"cpi":226.66,"hp":134.16,"un":12797,"dur":20.8},{"d":"2012-02","sp":1352.49,"cpi":227.66,"hp":133.99,"un":12813,"dur":19.7},{"d":"2012-03","sp":1389.24,"cpi":229.39,"hp":135.86,"un":12713,"dur":19.2},{"d":"2012-04","sp":1386.43,"cpi":230.09,"hp":138.46,"un":12646,"dur":19.1},{"d":"2012-05","sp":1341.27,"cpi":229.81,"hp":141.04,"un":12660,"dur":19.9},{"d":"2012-06","sp":1323.48,"cpi":229.48,"hp":143.16,"un":12692,"dur":20.4},{"d":"2012-07","sp":1359.78,"cpi":229.1,"hp":144.27,"un":12656,"dur":17.5},{"d":"2012-08","sp":1403.45,"cpi":230.38,"hp":144.69,"un":12471,"dur":18.4},{"d":"2012-09","sp":1443.42,"cpi":231.41,"hp":144.35,"un":12115,"dur":18.8},{"d":"2012-10","sp":1437.82,"cpi":231.32,"hp":143.96,"un":12124,"dur":19.9},{"d":"2012-11","sp":1394.51,"cpi":230.22,"hp":143.95,"un":12005,"dur":18.6},{"d":"2012-12","sp":1422.29,"cpi":229.6,"hp":143.86,"un":12298,"dur":17.7},{"d":"2013-01","sp":1480.4,"cpi":230.28,"hp":144.3,"un":12471,"dur":15.8},{"d":"2013-02","sp":1512.31,"cpi":232.17,"hp":145.15,"un":11950,"dur":17.2},{"d":"2013-03","sp":1550.83,"cpi":232.77,"hp":147.95,"un":11689,"dur":17.6},{"d":"2013-04","sp":1570.7,"cpi":232.53,"hp":150.96,"un":11760,"dur":17.1},{"d":"2013-05","sp":1639.84,"cpi":232.94,"hp":153.85,"un":11654,"dur":17.1},{"d":"2013-06","sp":1618.77,"cpi":233.5,"hp":156.42,"un":11751,"dur":17.0},{"d":"2013-07","sp":1668.68,"cpi":233.6,"hp":158.27,"un":11335,"dur":16.2},{"d":"2013-08","sp":1670.09,"cpi":233.88,"hp":159.38,"un":11279,"dur":16.5},{"d":"2013-09","sp":1687.17,"cpi":234.15,"hp":159.66,"un":11270,"dur":16.5},{"d":"2013-10","sp":1720.03,"cpi":233.55,"hp":159.55,"un":11136,"dur":16.3},{"d":"2013-11","sp":1783.54,"cpi":233.07,"hp":159.36,"un":10787,"dur":17.1},{"d":"2013-12","sp":1807.78,"cpi":233.05,"hp":159.28,"un":10404,"dur":17.3},{"d":"2014-01","sp":1822.36,"cpi":233.92,"hp":159.36,"un":10202,"dur":15.4},{"d":"2014-02","sp":1817.04,"cpi":234.78,"hp":159.86,"un":10349,"dur":15.9},{"d":"2014-03","sp":1863.52,"cpi":236.29,"hp":161.18,"un":10380,"dur":15.8},{"d":"2014-04","sp":1864.26,"cpi":237.07,"hp":162.96,"un":9702,"dur":15.7},{"d":"2014-05","sp":1889.77,"cpi":237.9,"hp":164.67,"un":9859,"dur":14.6},{"d":"2014-06","sp":1947.09,"cpi":238.34,"hp":166.2,"un":9460,"dur":13.8},{"d":"2014-07","sp":1973.1,"cpi":238.25,"hp":167.12,"un":9608,"dur":13.1},{"d":"2014-08","sp":1961.53,"cpi":237.85,"hp":167.44,"un":9599,"dur":12.9},{"d":"2014-09","sp":1993.23,"cpi":238.03,"hp":167.23,"un":9262,"dur":13.4},{"d":"2014-10","sp":1937.27,"cpi":237.43,"hp":166.9,"un":8990,"dur":13.6},{"d":"2014-11","sp":2044.57,"cpi":236.15,"hp":166.65,"un":9090,"dur":13.0},{"d":"2014-12","sp":2054.27,"cpi":234.81,"hp":166.45,"un":8717,"dur":12.9},{"d":"2015-01","sp":2028.18,"cpi":233.71,"hp":166.23,"un":8903,"dur":13.2},{"d":"2015-02","sp":2082.2,"cpi":234.72,"hp":166.61,"un":8610,"dur":12.9},{"d":"2015-03","sp":2079.99,"cpi":236.12,"hp":168.07,"un":8504,"dur":12.0},{"d":"2015-04","sp":2094.86,"cpi":236.6,"hp":169.95,"un":8526,"dur":11.5}],"gdp":[{"d":"2005-01","lvl":15844.7,"chg":4.5},{"d":"2005-04","lvl":15922.8,"chg":2.0},{"d":"2005-07","lvl":16047.6,"chg":3.2},{"d":"2005-10","lvl":16136.7,"chg":2.2},{"d":"2006-01","lvl":16353.8,"chg":5.5},{"d":"2006-04","lvl":16396.2,"chg":1.0},{"d":"2006-07","lvl":16420.7,"chg":0.6},{"d":"2006-10","lvl":16561.9,"chg":3.5},{"d":"2007-01","lvl":16611.7,"chg":1.2},{"d":"2007-04","lvl":16713.3,"chg":2.5},{"d":"2007-07","lvl":16809.6,"chg":2.3},{"d":"2007-10","lvl":16915.2,"chg":2.5},{"d":"2008-01","lvl":16843.0,"chg":-1.7},{"d":"2008-04","lvl":16943.3,"chg":2.4},{"d":"2008-07","lvl":16854.3,"chg":-2.1},{"d":"2008-10","lvl":16485.3,"chg":-8.5},{"d":"2009-01","lvl":16298.3,"chg":-4.5},{"d":"2009-04","lvl":16269.1,"chg":-0.7},{"d":"2009-07","lvl":16326.3,"chg":1.4},{"d":"2009-10","lvl":16502.8,"chg":4.4},{"d":"2010-01","lvl":16582.7,"chg":1.9},{"d":"2010-04","lvl":16743.2,"chg":3.9},{"d":"2010-07","lvl":16872.3,"chg":3.1},{"d":"2010-10","lvl":16960.9,"chg":2.1},{"d":"2011-01","lvl":16920.6,"chg":-0.9},{"d":"2011-04","lvl":17035.1,"chg":2.7},{"d":"2011-07","lvl":17031.3,"chg":-0.1},{"d":"2011-10","lvl":17222.6,"chg":4.6},{"d":"2012-01","lvl":17367.0,"chg":3.4},{"d":"2012-04","lvl":17444.5,"chg":1.8},{"d":"2012-07","lvl":17469.7,"chg":0.6},{"d":"2012-10","lvl":17489.9,"chg":0.5},{"d":"2013-01","lvl":17662.4,"chg":4.0},{"d":"2013-04","lvl":17709.7,"chg":1.1},{"d":"2013-07","lvl":17860.5,"chg":3.5},{"d":"2013-10","lvl":18016.1,"chg":3.5}],"ann":[{"y":2000,"rate":4.0},{"y":2001,"rate":4.7},{"y":2002,"rate":5.8},{"y":2003,"rate":6.0},{"y":2004,"rate":5.5},{"y":2005,"rate":5.1},{"y":2006,"rate":4.6},{"y":2007,"rate":4.6},{"y":2008,"rate":5.8},{"y":2009,"rate":9.3},{"y":2010,"rate":9.6},{"y":2011,"rate":8.9},{"y":2012,"rate":8.1},{"y":2013,"rate":7.4},{"y":2014,"rate":6.2},{"y":2015,"rate":5.3},{"y":2016,"rate":4.9},{"y":2017,"rate":4.4},{"y":2018,"rate":3.9},{"y":2019,"rate":3.7}],"ind":[{"name":"Government","years":{"2000":{"rate":2.14,"count":422},"2001":{"rate":2.18,"count":430},"2002":{"rate":2.53,"count":512},"2003":{"rate":2.81,"count":568},"2004":{"rate":2.66,"count":548},"2005":{"rate":2.55,"count":534},"2006":{"rate":2.28,"count":473},"2007":{"rate":2.33,"count":505},"2008":{"rate":2.44,"count":534},"2009":{"rate":3.62,"count":799}}},{"name":"Mining and Extraction","years":{"2000":{"rate":4.43,"count":21},"2001":{"rate":4.23,"count":23},"2002":{"rate":6.3,"count":33},"2003":{"rate":6.64,"count":37},"2004":{"rate":4.01,"count":21},"2005":{"rate":3.15,"count":20},"2006":{"rate":3.15,"count":22},"2007":{"rate":3.43,"count":25},"2008":{"rate":3.08,"count":25},"2009":{"rate":11.66,"count":90}}},{"name":"Construction","years":{"2000":{"rate":6.32,"count":513},"2001":{"rate":7.07,"count":609},"2002":{"rate":9.2,"count":800},"2003":{"rate":9.34,"count":810},"2004":{"rate":8.43,"count":769},"2005":{"rate":7.45,"count":712},"2006":{"rate":6.68,"count":671},"2007":{"rate":7.38,"count":757},"2008":{"rate":10.6,"count":1030},"2009":{"rate":19.05,"count":1770}}},{"name":"Manufacturing","years":{"2000":{"rate":3.46,"count":691},"2001":{"rate":5.23,"count":992},"2002":{"rate":6.65,"count":1205},"2003":{"rate":6.59,"count":1166},"2004":{"rate":5.64,"count":966},"2005":{"rate":4.88,"count":812},"2006":{"rate":4.19,"count":699},"2007":{"rate":4.26,"count":706},"2008":{"rate":5.76,"count":945},"2009":{"rate":12.08,"count":1890}}},{"name":"Wholesale and Retail Trade","years":{"2000":{"rate":4.3,"count":837},"2001":{"rate":4.87,"count":945},"2002":{"rate":6.1,"count":1202},"2003":{"rate":6.0,"count":1237},"2004":{"rate":5.75,"count":1197},"2005":{"rate":5.38,"count":1137},"2006":{"rate":4.93,"count":1039},"2007":{"rate":4.72,"count":976},"2008":{"rate":5.84,"count":1205},"2009":{"rate":9.03,"count":1844}}},{"name":"Transportation and Utilities","years":{"2000":{"rate":3.44,"count":194},"2001":{"rate":4.24,"count":236},"2002":{"rate":4.9,"count":274},"2003":{"rate":5.27,"count":283},"2004":{"rate":4.42,"count":236},"2005":{"rate":4.16,"count":232},"2006":{"rate":3.99,"count":229},"2007":{"rate":3.92,"count":234},"2008":{"rate":5.13,"count":312},"2009":{"rate":8.88,"count":525}}},{"name":"Information","years":{"2000":{"rate":3.2,"count":124},"2001":{"rate":4.88,"count":190},"2002":{"rate":6.93,"count":253},"2003":{"rate":6.82,"count":246},"2004":{"rate":5.67,"count":189},"2005":{"rate":5.07,"count":163},"2006":{"rate":3.74,"count":126},"2007":{"rate":3.57,"count":120},"2008":{"rate":5.02,"count":166},"2009":{"rate":9.22,"count":294}}},{"name":"Finance","years":{"2000":{"rate":2.42,"count":208},"2001":{"rate":2.87,"count":252},"2002":{"rate":3.55,"count":320},"2003":{"rate":3.49,"count":319},"2004":{"rate":3.57,"count":332},"2005":{"rate":2.88,"count":272},"2006":{"rate":2.73,"count":264},"2007":{"rate":2.98,"count":289},"2008":{"rate":3.95,"count":380},"2009":{"rate":6.4,"count":598}}},{"name":"Business services","years":{"2000":{"rate":4.78,"count":574},"2001":{"rate":6.12,"count":768},"2002":{"rate":7.88,"count":1009},"2003":{"rate":8.24,"count":1042},"2004":{"rate":6.83,"count":861},"2005":{"rate":6.23,"count":792},"2006":{"rate":5.65,"count":746},"2007":{"rate":5.33,"count":740},"2008":{"rate":6.56,"count":922},"2009":{"rate":10.8,"count":1523}}},{"name":"Education and Health","years":{"2000":{"rate":2.45,"count":383},"2001":{"rate":2.83,"count":464},"2002":{"rate":3.36,"count":570},"2003":{"rate":3.62,"count":640},"2004":{"rate":3.43,"count":617},"2005":{"rate":3.42,"count":627},"2006":{"rate":3.01,"count":568},"2007":{"rate":2.97,"count":575},"2008":{"rate":3.49,"count":698},"2009":{"rate":5.27,"count":1100}}},{"name":"Leisure and hospitality","years":{"2000":{"rate":6.63,"count":720},"2001":{"rate":7.5,"count":833},"2002":{"rate":8.38,"count":961},"2003":{"rate":8.74,"count":1006},"2004":{"rate":8.32,"count":972},"2005":{"rate":7.76,"count":921},"2006":{"rate":7.28,"count":865},"2007":{"rate":7.37,"count":896},"2008":{"rate":8.64,"count":1102},"2009":{"rate":11.68,"count":1543}}},{"name":"Other","years":{"2000":{"rate":3.89,"count":219},"2001":{"rate":4.0,"count":229},"2002":{"rate":5.1,"count":301},"2003":{"rate":5.73,"count":347},"2004":{"rate":5.27,"count":325},"2005":{"rate":4.8,"count":301},"2006":{"rate":4.67,"count":293},"2007":{"rate":3.92,"count":241},"2008":{"rate":5.27,"count":332},"2009":{"rate":7.51,"count":477}}},{"name":"Agriculture","years":{"2000":{"rate":9.03,"count":134},"2001":{"rate":11.28,"count":153},"2002":{"rate":10.27,"count":139},"2003":{"rate":10.39,"count":140},"2004":{"rate":10.08,"count":129},"2005":{"rate":8.42,"count":104},"2006":{"rate":7.36,"count":95},"2007":{"rate":6.23,"count":78},"2008":{"rate":9.27,"count":123},"2009":{"rate":14.39,"count":200}}},{"name":"Self-employed","years":{"2000":{"rate":2.08,"count":219},"2001":{"rate":2.08,"count":218},"2002":{"rate":2.58,"count":265},"2003":{"rate":2.74,"count":294},"2004":{"rate":2.79,"count":302},"2005":{"rate":2.73,"count":298},"2006":{"rate":2.68,"count":293},"2007":{"rate":2.85,"count":309},"2008":{"rate":3.64,"count":383},"2009":{"rate":5.5,"count":577}}}],"stats":{"hero":{"sp":-50.8,"un":8.6,"hp":-27.4},"inline":{"hpRise":"85%","cpiRise":"21%","gdpDrop":"3.8%","cpiLow":"2.1%"},"table":[["S&P 500, monthly average","1,540 (Oct 2007)","757 (Mar 2009)","\u201350.8%","down"],["People unemployed","6.7M (Oct 2006)","15.4M (Oct 2009)","+128%","down"],["Unemployment rate, yearly average","4.6% (2007)","9.6% (2010)","+5.0 points","down"],["Median weeks unemployed","7.3 (Jun 2006)","25.2 (Jun 2010)","+245%","down"],["Home price index","184.6 (Jul 2006)","134.0 (Feb 2012)","\u201327.4%","down"],["Real GDP, billions of 2017 dollars","16,915 (Q4 2007)","16,269 (Q2 2009)","\u20133.8%","down"],["Consumer price index","220.0 (Jul 2008)","210.2 (Dec 2008)","\u20134.4%",""]]},"rec":[{"name":"Economic output (real GDP)","span":"Q4 2007 to Q4 2010","months":36,"c":"--loss"},{"name":"Stocks (S&P 500)","span":"Oct 2007 to Mar 2013","months":65,"c":"--stocks"},{"name":"Unemployment rate","span":"2007 to 2017","months":120,"c":"--jobs"},{"name":"Home prices","span":"Jul 2006 to Jan 2017","months":126,"c":"--homes"}]};
+(function(){
+"use strict";
+const $ = (s, r=document) => r.querySelector(s);
+const motionOK = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const parse = d3.utcParse('%Y-%m');
+const fmtMon = d3.utcFormat('%b %Y');
+const M = DATA.m.map(d => ({...d, t: parse(d.d)}));
+const at = k => M.find(d => d.d === k);
+const pct = (v, dp=0) => (v>0?'+':v<0?'–':'') + Math.abs(v).toFixed(dp) + '%';
+const SER = {
+  sp:{label:'S&P 500 (stocks)', c:'--stocks', fmt:v=>d3.format(',.0f')(v)},
+  un:{label:'People unemployed', c:'--jobs', fmt:v=>(v/1000).toFixed(1)+' million'},
+  hp:{label:'Home prices', c:'--homes', fmt:v=>v.toFixed(1)},
+  cpi:{label:'Consumer prices', c:'--costs', fmt:v=>v.toFixed(1)}
+};
+const REC = [parse('2007-12'), parse('2009-06')];
+const redraws = [];
+
+/* ---------- generic line chart with hover ---------- */
+function lineChart(el, o){
+  let first = true;
+  const tip = d3.select(el).append('div').attr('class','tip');
+  const svg = d3.select(el).append('svg').attr('role','img').attr('aria-label', o.aria);
+  function draw(){
+    const W = el.clientWidth || 600, H = Math.max(240, Math.min(o.h||380, W*0.62));
+    const m = {t:16, r:16, b:28, l:o.left||44}, w = W-m.l-m.r, h = H-m.t-m.b;
+    svg.attr('viewBox',`0 0 ${W} ${H}`).selectAll('*').remove();
+    const series = o.series().filter(s => s.on !== false);
+    const all = series.flatMap(s => s.values);
+    const x = d3.scaleUtc(o.x || d3.extent(all, d=>d.t), [0,w]);
+    const y = (o.log ? d3.scaleLog() : d3.scaleLinear()).domain(o.y || d3.extent(all, d=>d.v)).range([h,0]);
+    if(!o.y && !o.log) y.nice();
+    const g = svg.append('g').attr('transform',`translate(${m.l},${m.t})`);
+    if(o.band) g.append('rect').attr('x',x(REC[0])).attr('width',x(REC[1])-x(REC[0])).attr('height',h).attr('fill','var(--band)');
+    const yt = o.yTicks || y.ticks(5);
+    g.append('g').attr('class','grid').selectAll('line').data(yt).join('line').attr('x2',w).attr('y1',d=>y(d)).attr('y2',d=>y(d));
+    g.append('g').attr('class','axis').call(d3.axisLeft(y).tickValues(yt).tickFormat(o.yFmt||(d=>d)).tickSize(0).tickPadding(8)).call(s=>s.select('.domain').remove());
+    g.append('g').attr('class','axis').attr('transform',`translate(0,${h})`).call(d3.axisBottom(x).ticks(Math.max(3,Math.floor(w/90))).tickFormat(d3.utcFormat('%Y')).tickSizeOuter(0));
+    if(o.ref != null) g.append('line').attr('x2',w).attr('y1',y(o.ref)).attr('y2',y(o.ref)).attr('stroke','var(--ink)').attr('stroke-width',1);
+    if(o.band && w>320) g.append('text').attr('class','anno').attr('x',x(REC[0])+4).attr('y',12).text('Recession');
+    if(o.area){
+      const [a,b] = series;
+      g.append('path').datum(a.values).attr('fill',`var(${a.c})`).attr('opacity',.14)
+        .attr('d', d3.area().x(d=>x(d.t)).y0((d,i)=>y(b.values[i].v)).y1(d=>y(d.v)));
+    }
+    const line = d3.line().x(d=>x(d.t)).y(d=>y(d.v));
+    series.forEach(s => {
+      const p = g.append('path').datum(s.values).attr('fill','none').attr('stroke',`var(${s.c})`).attr('stroke-width',2.4)
+        .attr('stroke-linejoin','round').attr('stroke-linecap','round').attr('d',line);
+      if(first && motionOK){ const L = p.node().getTotalLength(); p.style('--len',L).classed('draw',true); }
+    });
+    (o.annos||[]).forEach(a => {
+      const px = x(a.t), py = y(a.v), left = px > w*0.6;
+      g.append('circle').attr('cx',px).attr('cy',py).attr('r',4).attr('fill','var(--panel)').attr('stroke','var(--ink)').attr('stroke-width',1.5);
+      g.append('text').attr('class','anno').attr('x',px+(left?-8:8)).attr('y',py+(a.dy||-8)).attr('text-anchor',left?'end':'start').text(a.text);
+    });
+    const marker = g.append('line').attr('y2',h).attr('stroke','var(--ink)').attr('stroke-width',1.2).style('display','none');
+    const dots = g.append('g');
+    function show(t, quiet){
+      const ref = series[0].values, i = Math.max(0, Math.min(ref.length-1, d3.bisector(d=>d.t).center(ref, t)));
+      const tt = ref[i].t, px = x(tt);
+      if(px < 0 || px > w) { marker.style('display','none'); dots.selectAll('*').remove(); return; }
+      marker.style('display',null).attr('x1',px).attr('x2',px);
+      dots.selectAll('circle').data(series).join('circle').attr('r',4.5).attr('cx',px).attr('cy',s=>y(s.values[i].v))
+        .attr('fill',s=>`var(${s.c})`).attr('stroke','var(--panel)').attr('stroke-width',2);
+      if(quiet){ tip.style('opacity',0); return; }
+      tip.html(`<b>${(o.tFmt||fmtMon)(tt)}</b>` + series.map(s=>`<div class="row"><span><span class="sw" style="background:var(${s.c})"></span>${s.label}</span><b>${(s.tip||o.yFmt||String)(s.values[i].v, i)}</b></div>`).join('') + (o.extra?o.extra(i, series):''))
+        .style('opacity',1);
+      const tw = tip.node().offsetWidth, lx = m.l+px+14;
+      tip.style('left', (lx+tw > W ? m.l+px-tw-14 : lx)+'px').style('top', m.t+8+'px');
+      return i;
+    }
+    api.show = show;
+    svg.on('pointermove', ev => { const [mx] = d3.pointer(ev, g.node()); const i = show(x.invert(mx)); if(o.onHover && i!=null) o.onHover(series[0].values[i].t); })
+       .on('pointerleave', () => { tip.style('opacity',0); if(o.onLeave) o.onLeave(); else { marker.style('display','none'); dots.selectAll('*').remove(); } });
+    if(o.after) o.after(api);
+    first = false;
+  }
+  const api = {draw, el};
+  redraws.push(draw);
+  return api;
+}
+function whenSeen(el, fn){
+  if(!('IntersectionObserver' in window)) return fn();
+  const io = new IntersectionObserver(es => { if(es.some(e=>e.isIntersecting)){ io.disconnect(); fn(); } }, {rootMargin:'0px 0px -10% 0px'});
+  io.observe(el);
+}
+
+/* ---------- 1. time machine ---------- */
+const TM = M.filter(d => d.d >= '2005-01' && d.d <= '2014-12');
+const base = at('2007-12');
+const EVENTS = [
+  ['2005-01','Home prices are rising fast. Unemployment is drifting down.'],
+  ['2006-07','Home prices reach their peak and start to fall.'],
+  ['2007-10','The stock market hits its high.'],
+  ['2007-12','The recession officially begins.'],
+  ['2008-03','The investment bank Bear Stearns nearly collapses and is sold in a rescue.'],
+  ['2008-09','Lehman Brothers goes bankrupt. Markets panic.'],
+  ['2008-10','Congress approves a $700 billion bank rescue. Stocks fall about 20% in a month.'],
+  ['2009-02','Congress passes a stimulus package of roughly $800 billion.'],
+  ['2009-03','The stock market hits bottom, about half its peak value.'],
+  ['2009-06','The recession officially ends. Unemployment keeps rising.'],
+  ['2009-10','The number of unemployed people peaks at 15.4 million.'],
+  ['2012-02','Home prices finally hit bottom.'],
+  ['2013-03','Stocks get back to their 2007 high.']
+];
+const shown = {sp:true, un:true, hp:true, cpi:true};
+let sel = TM.findIndex(d => d.d === '2009-03'), playing = null;
+const slider = $('#tmSlider'); slider.max = TM.length-1; slider.value = sel;
+const tiles = $('#tmTiles');
+Object.entries(SER).forEach(([k,s]) => {
+  const t = document.createElement('div'); t.className='tile'; t.style.setProperty('--c',`var(${s.c})`);
+  t.innerHTML = `<small>${s.label}</small><div class="v" data-v="${k}"></div><div class="d" data-d="${k}"></div>`;
+  tiles.append(t);
+  const b = document.createElement('button'); b.className='chip'; b.type='button'; b.style.setProperty('--c',`var(${s.c})`);
+  b.setAttribute('aria-pressed','true'); b.innerHTML = `<i></i>${s.label}`;
+  b.onclick = () => { if(shown[k] && Object.values(shown).filter(Boolean).length===1) return; shown[k]=!shown[k]; b.setAttribute('aria-pressed',shown[k]); tmChart.draw(); tmChart.show(TM[sel].t, true); };
+  $('#tmLegend').append(b);
+});
+function setSel(i, fromChart){
+  sel = Math.max(0, Math.min(TM.length-1, i)); slider.value = sel;
+  const d = TM[sel];
+  $('#tmMonth').textContent = fmtMon(d.t);
+  const ev = EVENTS.filter(e => e[0] <= d.d).pop();
+  $('#tmEvent').textContent = ev ? fmtMon(parse(ev[0])) + ': ' + ev[1] : '';
+  Object.entries(SER).forEach(([k,s]) => {
+    const ch = (d[k]/base[k]-1)*100, dEl = $(`[data-d="${k}"]`);
+    $(`[data-v="${k}"]`).textContent = s.fmt(d[k]) + (k==='hp'||k==='cpi' ? ' (index)' : '');
+    dEl.textContent = (Math.abs(ch)<0.05 ? 'same as' : pct(ch,1)) + ' vs. Dec 2007';
+    const bad = k==='un' ? ch>0.05 : ch<-0.05, good = k==='un' ? ch<-0.05 : ch>0.05;
+    dEl.className = 'd ' + (k==='cpi' ? '' : bad ? 'down' : good ? 'up' : '');
+  });
+  if(!fromChart && tmChart.show) tmChart.show(d.t, true);
+}
+const tmChart = lineChart($('#tmChart'), {
+  aria:'Line chart of the S&P 500, unemployed people, home prices and consumer prices from 2005 to 2014, each indexed to 100 in December 2007. Stocks fall to about 51, unemployment rises to about 200.',
+  series: () => Object.entries(SER).map(([k,s]) => ({key:k, label:s.label, c:s.c, on:shown[k], values:TM.map(d=>({t:d.t, v:d[k]/base[k]*100})), tip:v=>v.toFixed(0)})),
+  log:true, y:[45,215], yTicks:[50,75,100,150,200], band:true, ref:100, h:400,
+  onHover: t => setSel(TM.findIndex(d => +d.t === +t), true),
+  onLeave: () => tmChart.show(TM[sel].t, true),
+  after: api => api.show(TM[sel].t, true)
+});
+slider.oninput = () => setSel(+slider.value);
+
+/* ---------- 2. bubble ---------- */
+const b0 = at('2000-01'), peakHp = at('2006-07');
+const BUB = M.filter(d => d.d <= '2015-04');
+const bubbleChart = lineChart($('#bubbleChart'), {
+  aria:'Line chart from 1990 to 2015 of home prices and consumer prices, both indexed to 100 in January 2000. Home prices climb to 185 in July 2006 while consumer prices reach 121, then home prices fall to 134 by 2012.',
+  series: () => [
+    {label:'Home prices', c:'--homes', values:BUB.map(d=>({t:d.t, v:d.hp/b0.hp*100}))},
+    {label:'Consumer prices', c:'--costs', values:BUB.map(d=>({t:d.t, v:d.cpi/b0.cpi*100}))}],
+  area:true, band:true, h:380, yFmt:v=>d3.format('.0f')(v),
+  annos:[{t:peakHp.t, v:peakHp.hp/b0.hp*100, text:'Peak, Jul 2006'}],
+  extra:(i,s)=>{ const gap = s[0].values[i].v - s[1].values[i].v; return `<div class="row"><span>Gap</span><b>${gap>0?'+':''}${gap.toFixed(0)} pts</b></div>`; }
+});
+
+/* ---------- 3. industries ---------- */
+const IND = DATA.ind, YEARS = [2005,2006,2007,2008,2009];
+let indYear = 2009, indMode = 'rate', indTimer = null;
+const barsEl = $('#indBars'), ROW = 46;
+const barNodes = new Map();
+IND.forEach(d => {
+  const n = document.createElement('div'); n.className = 'bar';
+  n.innerHTML = `<div class="lab"><span>${d.name}</span><b></b></div><div class="track"><div class="fill"></div><div class="ghost" title="2007 level"></div></div>`;
+  barsEl.append(n); barNodes.set(d.name, n);
+});
+barsEl.style.height = IND.length*ROW + 'px';
+YEARS.forEach(yv => { const b = document.createElement('button'); b.type='button'; b.textContent = yv; b.dataset.y = yv; b.onclick = () => { stopInd(); setYear(yv); }; $('#indYears').append(b); });
+function drawInd(){
+  const max = d3.max(IND, d => d3.max(YEARS, yv => d.years[yv][indMode]));
+  const order = IND.slice().sort((a,b) => b.years[indYear][indMode] - a.years[indYear][indMode]);
+  order.forEach((d,i) => {
+    const n = barNodes.get(d.name), v = d.years[indYear][indMode];
+    n.style.top = i*ROW + 'px';
+    n.classList.toggle('hot', i < 3);
+    n.querySelector('.fill').style.width = (v/max*100) + '%';
+    n.querySelector('.ghost').style.left = (d.years[2007][indMode]/max*100) + '%';
+    n.querySelector('b').textContent = indMode==='rate' ? v.toFixed(1)+'%' : d3.format(',')(v*1000);
+  });
+  $('#indYear').textContent = indYear;
+  document.querySelectorAll('#indYears button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.y === indYear));
+}
+function setYear(yv){ indYear = yv; drawInd(); }
+function stopInd(){ if(indTimer){ clearInterval(indTimer); indTimer=null; } }
+document.querySelectorAll('#indMode button').forEach(b => b.onclick = () => {
+  indMode = b.dataset.mode; document.querySelectorAll('#indMode button').forEach(x => x.setAttribute('aria-pressed', x===b)); drawInd();
+});
+drawInd();
+
+/* ---------- 4. output and prices ---------- */
+let costMode = 'gdp';
+const costEl = $('#costChart');
+const GDP = DATA.gdp.map(d => ({...d, t:parse(d.d)}));
+const YOY = M.map((d,i) => i>=12 ? {t:d.t, d:d.d, v:(d.cpi/M[i-12].cpi-1)*100} : null).filter(d => d && d.d>='2005-01' && d.d<='2014-12');
+let cpiChart = null;
+function qLabel(t){ return 'Q' + (Math.floor(t.getUTCMonth()/3)+1) + ' ' + t.getUTCFullYear(); }
+function drawGdp(animate){
+  costEl.innerHTML = '';
+  const tip = d3.select(costEl).append('div').attr('class','tip');
+  const W = costEl.clientWidth || 600, H = Math.max(240, Math.min(380, W*0.62)), m = {t:16,r:12,b:28,l:44}, w=W-m.l-m.r, h=H-m.t-m.b;
+  const svg = d3.select(costEl).append('svg').attr('viewBox',`0 0 ${W} ${H}`).attr('role','img')
+    .attr('aria-label','Bar chart of quarterly real GDP growth from 2005 to 2013. Growth turns negative in 2008 and reaches minus 8.5 percent in the fourth quarter of 2008.');
+  const g = svg.append('g').attr('transform',`translate(${m.l},${m.t})`);
+  const x = d3.scaleBand(GDP.map(d=>d.d), [0,w]).padding(.18), y = d3.scaleLinear([-10,6],[h,0]);
+  const r0 = x('2008-01'), r1 = x('2009-04') + x.bandwidth();
+  g.append('rect').attr('x',r0-2).attr('width',r1-r0+4).attr('height',h).attr('fill','var(--band)');
+  g.append('g').attr('class','grid').selectAll('line').data(y.ticks(6)).join('line').attr('x2',w).attr('y1',d=>y(d)).attr('y2',d=>y(d));
+  g.append('g').attr('class','axis').call(d3.axisLeft(y).ticks(6).tickFormat(d=>pct(d)).tickSize(0).tickPadding(8)).call(s=>s.select('.domain').remove());
+  g.append('g').attr('class','axis').attr('transform',`translate(0,${h})`).call(d3.axisBottom(x).tickValues(GDP.filter(d=>d.d.endsWith('-01') && (w>420 || d.t.getUTCFullYear()%2===1)).map(d=>d.d)).tickFormat(d=>d.slice(0,4)).tickSizeOuter(0));
+  g.append('line').attr('x2',w).attr('y1',y(0)).attr('y2',y(0)).attr('stroke','var(--ink)');
+  const bars = g.selectAll('.b').data(GDP).join('rect').attr('class','b').attr('x',d=>x(d.d)).attr('width',x.bandwidth()).attr('rx',2)
+    .attr('fill',d=>d.chg<0?'var(--loss)':'var(--stocks)');
+  const fin = s => s.attr('y',d=>y(Math.max(0,d.chg))).attr('height',d=>Math.abs(y(d.chg)-y(0)));
+  if(animate && motionOK){ bars.attr('y',y(0)).attr('height',0).transition().duration(700).delay((d,i)=>i*18).call(fin); } else fin(bars);
+  const worst = GDP.reduce((a,b)=>a.chg<b.chg?a:b);
+  g.append('text').attr('class','anno').attr('x',x(worst.d)+x.bandwidth()+6).attr('y',y(worst.chg)-2).text(`${pct(worst.chg,1)}, ${qLabel(worst.t)}`);
+  bars.on('pointermove', function(ev,d){
+      bars.attr('opacity',.45); d3.select(this).attr('opacity',1);
+      tip.html(`<b>${qLabel(d.t)}</b><div class="row"><span>Growth, annual rate</span><b>${pct(d.chg,1)}</b></div>`).style('opacity',1);
+      const tw = tip.node().offsetWidth, lx = m.l + x(d.d) + x.bandwidth() + 10;
+      tip.style('left',(lx+tw>W ? m.l+x(d.d)-tw-10 : lx)+'px').style('top', m.t+8+'px');
+    }).on('pointerleave', () => { bars.attr('opacity',1); tip.style('opacity',0); });
+}
+function drawCost(animate){
+  if(costMode==='gdp'){
+    $('#costTitle').textContent = 'Real GDP growth by quarter, annual rate';
+    $('#costSub').textContent = 'Bars below zero mean the economy got smaller that quarter. Source: Bureau of Economic Analysis.';
+    drawGdp(animate);
+  } else {
+    $('#costTitle').textContent = 'Consumer prices compared with a year earlier';
+    $('#costSub').textContent = 'Above zero, things cost more than twelve months before. Below zero, they cost less. Gas prices drove most of the 2008 spike and the 2009 drop.';
+    costEl.innerHTML = '';
+    cpiChart = lineChart(costEl, {
+      aria:'Line chart of year-over-year consumer price inflation from 2005 to 2014. It peaks at 5.6 percent in July 2008 and falls to minus 2.1 percent in July 2009.',
+      series: () => [{label:'Inflation', c:'--costs', values:YOY, tip:v=>pct(v,1)}], band:true, ref:0, h:380, y:[-3,6.5],
+      yFmt:v=>pct(v), annos:[{t:parse('2008-07'), v:d3.max(YOY,d=>d.v), text:'+5.6%, Jul 2008'},{t:parse('2009-07'), v:d3.min(YOY,d=>d.v), text:'–2.1%, Jul 2009', dy:16}]
+    });
+    cpiChart.draw();
+  }
+}
+// tooltip values for inflation need one decimal
+document.querySelectorAll('#costMode button').forEach(b => b.onclick = () => {
+  costMode = b.dataset.mode; document.querySelectorAll('#costMode button').forEach(x => x.setAttribute('aria-pressed', x===b)); drawCost(true);
+});
+
+/* ---------- 5. recovery ---------- */
+const maxMo = d3.max(DATA.rec, d => d.months);
+DATA.rec.forEach(r => {
+  const n = document.createElement('div'); n.className = 'r';
+  const yrs = r.months/12;
+  n.innerHTML = `<div class="lab"><span>${r.name} <small>${r.span}</small></span><b>${yrs>=2 ? yrs.toFixed(1).replace('.0','')+' years' : r.months+' months'}</b></div><div class="track"><div class="fill" style="--c:var(${r.c})" data-w="${r.months/maxMo*100}"></div></div>`;
+  $('#recBars').append(n);
+});
+whenSeen($('#recBars'), () => document.querySelectorAll('#recBars .fill').forEach((f,i) => setTimeout(() => f.style.width = f.dataset.w + '%', motionOK ? i*150 : 0)));
+
+const DUR = M.filter(d => d.d>='2005-01' && d.dur!=null);
+const durPeak = DUR.reduce((a,b)=>a.dur>b.dur?a:b);
+const durChart = lineChart($('#durChart'), {
+  aria:'Line chart of median weeks unemployed from 2005 to 2015. It rises from about 8 weeks before the recession to a peak of 25 weeks in June 2010 and is still about 12 weeks in 2015.',
+  series: () => [{label:'Median weeks', c:'--jobs', values:DUR.map(d=>({t:d.t, v:d.dur})), tip:v=>v+' weeks'}], band:true, h:320, y:[0,28],
+  yFmt:v=>d3.format('.0f')(v), annos:[{t:durPeak.t, v:durPeak.dur, text:`${durPeak.dur} weeks, ${fmtMon(durPeak.t)}`}]
+});
+
+/* ---------- summary table + inline stats ---------- */
+const S = DATA.stats;
+$('#sumTable').innerHTML = S.table.map(r => `<tr><td>${r[0]}</td><td class="num">${r[1]}</td><td class="num">${r[2]}</td><td class="num ${r[4]}">${r[3]}</td></tr>`).join('');
+Object.entries(S.inline).forEach(([k,v]) => document.querySelectorAll(`[data-stat="${k}"]`).forEach(e => e.textContent = v));
+
+/* ---------- draw charts when first seen; redraw on resize ---------- */
+const lazy = [[$('#tmChart'), () => { tmChart.draw(); setSel(sel); }], [$('#bubbleChart'), () => bubbleChart.draw()], [costEl, () => drawCost(true)], [$('#durChart'), () => durChart.draw()]];
+const drawn = new Set();
+lazy.forEach(([el, fn]) => whenSeen(el, () => { drawn.add(el); fn(); }));
+setSel(sel);
+let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { lazy.forEach(([el, fn]) => { if(drawn.has(el)){ if(el===costEl) drawCost(false); else fn(); } }); drawHero(1); }, 150); });
+
+/* ---------- reveal, nav highlight, progress ---------- */
+if('IntersectionObserver' in window){
+  const io = new IntersectionObserver(es => es.forEach(e => { if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); } }), {rootMargin:'0px 0px -8% 0px'});
+  document.querySelectorAll('.rv').forEach(e => io.observe(e));
+  document.addEventListener('site:restart', () => document.querySelectorAll('.rv').forEach(e => { e.classList.remove('in'); io.unobserve(e); io.observe(e); }));
+  const links = [...document.querySelectorAll('nav a')];
+  const so = new IntersectionObserver(es => es.forEach(e => { if(e.isIntersecting) links.forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#'+e.target.id)); }), {rootMargin:'-40% 0px -55% 0px'});
+  document.querySelectorAll('main section').forEach(s => so.observe(s));
+} else document.querySelectorAll('.rv').forEach(e => e.classList.add('in'));
+const prog = $('#progress');
+addEventListener('scroll', () => { const d = document.documentElement; prog.style.transform = `scaleX(${d.scrollTop/Math.max(1,d.scrollHeight-d.clientHeight)})`; }, {passive:true});
+
+
+/* ---------- parallax photo bands ---------- */
+if(motionOK){
+  const bands = [...document.querySelectorAll('[data-plx]')].map(el => ({el, img: el.querySelector('img'), cap: el.querySelector('figcaption')}));
+  let ticking = false;
+  const place = () => { ticking = false; const vh = innerHeight;
+    bands.forEach(b => { const r = b.el.getBoundingClientRect(); if(r.bottom < -80 || r.top > vh + 80) return;
+      const k = ((r.top + r.height/2) - vh/2) / (vh/2 + r.height/2);            // -1 above the screen, +1 below
+      b.img.style.transform = `translate3d(0,${(-k * r.height * 0.58).toFixed(1)}px,0) scale(${(1 + Math.abs(k)*0.2).toFixed(3)})`;
+      b.cap.style.transform = `translate3d(0,${(k * 150).toFixed(1)}px,0)`; b.cap.style.opacity = Math.max(0, 1 - Math.abs(k) * 1.15).toFixed(2); }); };
+  const ask = () => { if(!ticking){ ticking = true; requestAnimationFrame(place); } };
+  addEventListener('scroll', ask, {passive:true}); addEventListener('resize', ask); place();
+}
+/* ---------- hero: the S&P 500 line drawing itself, then falling ---------- */
+const cv = $('#heroCanvas'), HERO = M.filter(d => d.d>='2003-01' && d.d<='2010-06');
+function drawHero(p){
+  const r = cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio||1);
+  cv.width = r.width*dpr; cv.height = r.height*dpr;
+  const c = cv.getContext('2d'); c.scale(dpr,dpr);
+  const wide = r.width > 820, x0 = r.width*(wide ? 0.56 : 0.5), x = i => x0 + (r.width-x0+4)*i/(HERO.length-1);
+  const ext = d3.extent(HERO, d=>d.sp), y = v => r.height*0.9 - (v-ext[0])/(ext[1]-ext[0])*r.height*0.72;
+  const n = Math.max(2, Math.round(p*HERO.length));
+  c.beginPath(); HERO.slice(0,n).forEach((d,i) => i ? c.lineTo(x(i),y(d.sp)) : c.moveTo(x(i),y(d.sp)));
+  const col = css('--stocks'), loss = css('--loss');
+  const grad = c.createLinearGradient(x0,0,r.width,0); grad.addColorStop(0,col); grad.addColorStop(.62,col); grad.addColorStop(.7,loss); grad.addColorStop(.86,loss); grad.addColorStop(.93,col);
+  c.strokeStyle = grad; c.lineWidth = 3; c.lineJoin = 'round'; c.globalAlpha = wide ? .6 : .28; c.stroke();
+  c.lineTo(x(n-1), r.height); c.lineTo(x0, r.height); c.closePath();
+  const fill = c.createLinearGradient(0,0,0,r.height); fill.addColorStop(0,col); fill.addColorStop(1,'transparent');
+  c.globalAlpha = wide ? .1 : .05; c.fillStyle = fill; c.fill();
+  if(n > 1){ const d = HERO[n-1]; c.globalAlpha = wide ? .9 : .4; c.beginPath(); c.arc(x(n-1), y(d.sp), 5, 0, 7); c.fillStyle = d.d>'2007-10' && d.d<'2009-06' ? loss : col; c.fill(); }
+}
+const onStart = fn => { document.addEventListener('site:start', fn); if(!document.body.classList.contains('gated')) fn(); };
+document.addEventListener('site:restart', () => drawHero(motionOK ? 0 : 1));
+drawHero(motionOK ? 0 : 1);
+onStart(() => { if(motionOK){ const t0 = performance.now() + 500; (function tick(now){ const p = Math.max(0, Math.min(1,(now-t0)/2600)); drawHero(1-Math.pow(1-p,2)); if(p<1) requestAnimationFrame(tick); })(performance.now()); } });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => drawHero(1));
+
+document.querySelectorAll('[data-restart]').forEach(b => b.addEventListener('click', () => window.restartSite && window.restartSite()));
+
+/* ---------- hero counters ---------- */
+const COUNT = {sp:[S.hero.sp, v=>pct(v)], un:[S.hero.un, v=>'+'+v.toFixed(1)+'M'], hp:[S.hero.hp, v=>pct(v)]};
+onStart(() => document.querySelectorAll('[data-count]').forEach(e => {
+  const [end, f] = COUNT[e.dataset.count];
+  if(!motionOK){ e.textContent = f(end); return; }
+  const t0 = performance.now() + 900;
+  (function tick(now){ const p = Math.max(0, Math.min(1,(now-t0)/1600)), k = 1-Math.pow(1-p,3); e.textContent = f(end*k); if(p<1) requestAnimationFrame(tick); else e.textContent = f(end); })(performance.now());
+}));
+})();
+</script>
+</body>
+</html>
